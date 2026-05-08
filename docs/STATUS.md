@@ -40,8 +40,8 @@
 
 ## Phase 6: Deployment & Polish ⏳
 - [x] Generated and copied PWA icons (192x192 + 512x512)
-- [ ] Commit latest changes and push to GitHub
-- [ ] Deploy to GitHub Pages or Vercel
+- [x] Commit latest changes and push to GitHub
+- [x] Deploy to Vercel: [https://dog-training-xi.vercel.app](https://dog-training-xi.vercel.app)
 - [ ] Set up Google Sheet + Apps Script backend
 - [ ] Paste Web App URL into app Settings
 - [ ] Test on iPhone Safari → Add to Home Screen

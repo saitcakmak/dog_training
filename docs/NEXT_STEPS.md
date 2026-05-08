@@ -87,9 +87,9 @@ The app will launch in full-screen standalone mode (no Safari browser chrome).
 
 - [x] Icons generated and copied
 - [x] Tested locally
-- [ ] Commit latest changes (`git add -A && git commit -m "Latest fixes"`)
-- [ ] Push to GitHub
-- [ ] Deploy via Vercel (easiest) or GitHub Pages
+- [x] Commit latest changes (`git add -A && git commit -m "Latest fixes"`)
+- [x] Push to GitHub
+- [x] Deploy via Vercel (easiest) or GitHub Pages
 - [ ] Create Google Sheet + deploy Apps Script
 - [ ] Paste Web App URL into app Settings on phone
 - [ ] Add to iPhone Home Screen via Safari

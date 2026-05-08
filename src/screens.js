@@ -1,0 +1,482 @@
+/* Screens — Renders all app screens */
+const Screens = (() => {
+  const $ = id => document.getElementById(id);
+  const fmtDur = History.formatDuration;
+
+  function renderDashboard() {
+    const suggested = Settings.getSuggestedGoalDuration();
+    const count = Sheets.getSessionCount();
+    const last = Sheets.getLastSession();
+    const lastDate = last ? History.formatDate(last.date) : '—';
+
+    $('screen-dashboard').innerHTML = `
+      <h1 class="page-title">🐾 Separation Anxiety Trainer</h1>
+      <div class="suggestion-card">
+        <div class="suggestion-label">Next Goal Duration</div>
+        <div class="suggestion-value">${fmtDur(suggested)}</div>
+        <div class="suggestion-sub">${last ? `Based on last rating: ${last.rating || '—'}/5` : 'Start your first session!'}</div>
+      </div>
+      <div class="stats-row" style="grid-template-columns:1fr 1fr">
+        <div class="stat-card"><div class="stat-value">${count}</div><div class="stat-label">Sessions</div></div>
+        <div class="stat-card"><div class="stat-value">${lastDate}</div><div class="stat-label">Last Session</div></div>
+      </div>
+      <button class="btn btn-primary" id="btn-start-training" style="margin-bottom:14px">Start Training</button>
+      <button class="btn btn-secondary" id="btn-quick-add">+ Add Past Session</button>`;
+
+    $('btn-start-training').onclick = () => App.showScreen('setup');
+    $('btn-quick-add').onclick = () => _showAddHistoricalModal();
+  }
+
+  function renderSetup() {
+    const s = Settings.getAll();
+    const goalDur = Settings.getSuggestedGoalDuration();
+    const plan = Session.buildPlan(goalDur, s.warmupCount, s.warmupMode);
+
+    $('screen-setup').innerHTML = `
+      <h1 class="page-title">Session Setup</h1>
+      <div class="card">
+        <div class="section-title">Warm-up Steps</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+          <span>Count</span>
+          <div class="stepper">
+            <button class="stepper-btn" id="wu-minus">−</button>
+            <span class="stepper-value" id="wu-count">${s.warmupCount}</span>
+            <button class="stepper-btn" id="wu-plus">+</button>
+          </div>
+        </div>
+        <div class="toggle-group" style="margin-bottom:14px">
+          <button class="toggle-option ${s.warmupMode==='increasing'?'active':''}" data-mode="increasing">Increasing</button>
+          <button class="toggle-option ${s.warmupMode==='randomized'?'active':''}" data-mode="randomized">Randomized</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-title">Goal Duration</div>
+        <div class="stepper" style="justify-content:center">
+          <button class="stepper-btn" id="goal-minus">−</button>
+          <span class="stepper-value" id="goal-dur" style="font-size:24px;min-width:80px">${fmtDur(goalDur)}</span>
+          <button class="stepper-btn" id="goal-plus">+</button>
+        </div>
+      </div>
+      <div class="section-title" style="margin-top:20px">Plan Preview</div>
+      <ul class="step-list" id="setup-step-list"></ul>
+      <button class="btn btn-secondary btn-sm" id="btn-regen" style="margin-bottom:14px">🔄 Regenerate Warm-ups</button>
+      <button class="btn btn-primary" id="btn-begin-session">Begin Session</button>
+      <button class="btn btn-secondary" id="btn-back-dash" style="margin-top:10px">Cancel</button>`;
+
+    let currentGoal = goalDur;
+    let currentCount = s.warmupCount;
+    let currentMode = s.warmupMode;
+
+    function refreshPlanList() {
+      const p = Session.buildPlan(currentGoal, currentCount, currentMode);
+      const list = $('setup-step-list');
+      list.innerHTML = p.map((step, i) => `
+        <li class="step-item" data-idx="${i}">
+          <div class="step-dot"></div>
+          <div class="step-info">
+            <div class="step-type">${step.type === 'goal' ? '🎯 Goal' : `Warm-up ${i+1}`}</div>
+            <div class="step-duration">${fmtDur(step.durationSec)}</div>
+          </div>
+          <button class="step-edit-btn" data-idx="${i}">Edit</button>
+        </li>`).join('');
+      list.querySelectorAll('.step-edit-btn').forEach(btn => {
+        btn.onclick = () => _showEditStepModal(parseInt(btn.dataset.idx), () => refreshPlanList());
+      });
+    }
+    refreshPlanList();
+
+    $('wu-minus').onclick = () => { currentCount = Math.max(0, currentCount-1); $('wu-count').textContent = currentCount; refreshPlanList(); };
+    $('wu-plus').onclick = () => { currentCount = Math.min(10, currentCount+1); $('wu-count').textContent = currentCount; refreshPlanList(); };
+
+    $('screen-setup').querySelectorAll('.toggle-option').forEach(btn => {
+      btn.onclick = () => {
+        $('screen-setup').querySelectorAll('.toggle-option').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentMode = btn.dataset.mode;
+        refreshPlanList();
+      };
+    });
+
+    const goalStep = 5;
+    $('goal-minus').onclick = () => { currentGoal = Math.max(5, currentGoal - (currentGoal > 60 ? 15 : goalStep)); $('goal-dur').textContent = fmtDur(currentGoal); refreshPlanList(); };
+    $('goal-plus').onclick = () => { currentGoal += (currentGoal >= 60 ? 15 : goalStep); $('goal-dur').textContent = fmtDur(currentGoal); refreshPlanList(); };
+    $('btn-regen').onclick = refreshPlanList;
+    $('btn-back-dash').onclick = () => App.showScreen('dashboard');
+
+    $('btn-begin-session').onclick = () => {
+      Settings.setAll({ warmupCount: currentCount, warmupMode: currentMode });
+      Session.buildPlan(currentGoal, currentCount, currentMode);
+      Session.startSession();
+      renderTimer();
+      App.showScreen('timer', true);
+    };
+  }
+
+  function renderTimer() {
+    const plan = Session.getPlan();
+    const stepIdx = Session.getCurrentStepIndex();
+    const step = Session.getCurrentStep();
+    if (!step) return;
+
+    const circumference = 2 * Math.PI * 108;
+
+    $('screen-timer').innerHTML = `
+      <div class="timer-step-label">${step.type === 'goal' ? '🎯 Goal Step' : `Warm-up ${stepIdx+1} of ${plan.length-1}`}</div>
+      <div class="timer-step-duration">Target: ${fmtDur(step.durationSec)}</div>
+      <div class="timer-display">
+        <div class="timer-ring">
+          <svg viewBox="0 0 240 240">
+            <circle class="timer-ring-bg" cx="120" cy="120" r="108"/>
+            <circle class="timer-ring-progress" cx="120" cy="120" r="108"
+              stroke-dasharray="${circumference}" stroke-dashoffset="0" id="timer-progress"/>
+          </svg>
+          <div class="timer-time" id="timer-text">${fmtDur(step.durationSec)}</div>
+        </div>
+      </div>
+      <div class="timer-controls">
+        <button class="btn btn-primary btn-sm" id="btn-timer-start">Start</button>
+        <button class="btn btn-secondary btn-sm hidden" id="btn-timer-pause">Pause</button>
+        <button class="btn btn-secondary btn-sm hidden" id="btn-timer-resume">Resume</button>
+      </div>
+      <div class="hidden" id="timer-notes-area" style="margin-top:20px">
+        <textarea class="input" id="timer-step-notes" placeholder="Notes for this step (optional)" rows="2"></textarea>
+      </div>
+      <div class="hidden" id="timer-next-area" style="margin-top:14px">
+        <button class="btn btn-primary" id="btn-timer-next">${Session.isLastStep() ? 'Complete Session' : 'Next Step →'}</button>
+      </div>
+      <div style="margin-top:14px">
+        <button class="btn btn-danger btn-sm" id="btn-timer-end">End Step Early</button>
+      </div>
+      <ul class="step-list" style="margin-top:24px" id="timer-step-overview"></ul>`;
+
+    _renderStepOverview();
+
+    const onTick = (remaining, total) => {
+      $('timer-text').textContent = fmtDur(remaining);
+      const pct = (total - remaining) / total;
+      $('timer-progress').setAttribute('stroke-dashoffset', circumference * (1 - pct));
+    };
+
+    const onComplete = () => {
+      Session.recordStepActual(step.durationSec);
+      $('btn-timer-pause').classList.add('hidden');
+      $('timer-notes-area').classList.remove('hidden');
+      $('timer-next-area').classList.remove('hidden');
+      _renderStepOverview();
+    };
+
+    $('btn-timer-start').onclick = () => {
+      Timer.start(step.durationSec, { onTick, onComplete });
+      $('btn-timer-start').classList.add('hidden');
+      $('btn-timer-pause').classList.remove('hidden');
+    };
+
+    $('btn-timer-pause').onclick = () => {
+      Timer.pause();
+      $('btn-timer-pause').classList.add('hidden');
+      $('btn-timer-resume').classList.remove('hidden');
+    };
+
+    $('btn-timer-resume').onclick = () => {
+      Timer.resume();
+      $('btn-timer-resume').classList.add('hidden');
+      $('btn-timer-pause').classList.remove('hidden');
+    };
+
+    $('btn-timer-end').onclick = () => {
+      const elapsed = Timer.getElapsed();
+      Timer.stop();
+      Session.recordStepActual(elapsed);
+      _finishStep();
+    };
+
+    $('btn-timer-next').onclick = () => {
+      const notes = $('timer-step-notes')?.value || '';
+      Session.setStepNotes(stepIdx, notes);
+      Timer.stop();
+      _finishStep();
+    };
+  }
+
+  function _finishStep() {
+    if (Session.isLastStep()) {
+      renderComplete();
+      App.showScreen('complete', true);
+    } else {
+      Session.advanceStep();
+      renderTimer();
+    }
+  }
+
+  function _renderStepOverview() {
+    const plan = Session.getPlan();
+    const cur = Session.getCurrentStepIndex();
+    const el = $('timer-step-overview');
+    if (!el) return;
+    el.innerHTML = plan.map((s, i) => {
+      const cls = i < cur ? 'completed' : i === cur ? 'active' : '';
+      const label = s.type === 'goal' ? '🎯 Goal' : `Warm-up ${i+1}`;
+      return `<li class="step-item ${cls}"><div class="step-dot"></div><div class="step-info">
+        <div class="step-type">${label}</div><div class="step-duration">${fmtDur(s.durationSec)}</div>
+      </div></li>`;
+    }).join('');
+  }
+
+  function renderComplete() {
+    const plan = Session.getPlan();
+    const goalDur = Session.getGoalDuration();
+
+    $('screen-complete').innerHTML = `
+      <h1 class="page-title">Session Complete! 🎉</h1>
+      <div class="card"><div class="section-title">Steps Summary</div>
+        ${plan.map((s,i) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+          <span>${s.type==='goal'?'🎯 Goal':`Warm-up ${i+1}`}</span>
+          <span style="font-family:var(--font-mono)">${fmtDur(s.actualDurationSec||s.durationSec)} / ${fmtDur(s.durationSec)}</span>
+        </div>`).join('')}
+      </div>
+      <div class="card">
+        <div class="section-title">How did it go?</div>
+        <div class="rating-group" id="rating-group">
+          ${[1,2,3,4,5].map(r => `<button class="rating-btn" data-rating="${r}">${r}</button>`).join('')}
+        </div>
+        <div class="rating-labels"><span>Too Hard</span><span>OK</span><span>Great</span></div>
+      </div>
+      <div class="input-group"><label>Session Notes</label>
+        <textarea class="input" id="complete-notes" placeholder="How was your dog? Any observations..." rows="3"></textarea>
+      </div>
+      <button class="btn btn-primary" id="btn-save-session">Save Session</button>`;
+
+    $('rating-group').querySelectorAll('.rating-btn').forEach(btn => {
+      btn.onclick = () => {
+        $('rating-group').querySelectorAll('.rating-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        Session.setRating(parseInt(btn.dataset.rating));
+      };
+    });
+
+    $('btn-save-session').onclick = () => {
+      Session.setSessionNotes($('complete-notes').value);
+      const rating = Session.getRating();
+      const data = Session.exportSession();
+      Sheets.saveSessionLocal(data);
+      Settings.setAll({ lastGoalDurationSec: goalDur, lastRating: rating });
+      Sheets.syncToSheets(); // fire and forget
+      App.showScreen('dashboard');
+    };
+  }
+
+  function renderProgress() {
+    const data = Sheets.getGoalDurationSeries();
+    $('screen-progress').innerHTML = `
+      <h1 class="page-title">Progress</h1>
+      ${data.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">📈</div><div class="empty-state-text">Complete your first session to see progress!</div></div>' :
+      `<div class="chart-container"><canvas id="progress-chart"></canvas></div>
+       <div class="stats-row">
+         <div class="stat-card"><div class="stat-value">${data.length}</div><div class="stat-label">Sessions</div></div>
+         <div class="stat-card"><div class="stat-value">${fmtDur(data[data.length-1].duration)}</div><div class="stat-label">Latest</div></div>
+         <div class="stat-card"><div class="stat-value">${fmtDur(Math.max(...data.map(d=>d.duration)))}</div><div class="stat-label">Best</div></div>
+       </div>`}`;
+    if (data.length > 0) setTimeout(() => ChartView.render('progress-chart'), 50);
+  }
+
+  function renderHistory() {
+    const sessions = Sheets.getAllSessions();
+    $('screen-history').innerHTML = `
+      <h1 class="page-title">History</h1>
+      <button class="btn btn-secondary btn-sm" id="btn-add-past" style="margin-bottom:16px">+ Add Past Session</button>
+      <div id="history-list">
+        ${sessions.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">📋</div><div class="empty-state-text">No sessions recorded yet</div></div>' :
+        sessions.map(s => {
+          const goalDur = History.getGoalDuration(s);
+          const rc = History.ratingClass(s.rating);
+          return `<div class="history-item" data-id="${s.sessionId}">
+            <div class="history-rating ${rc}">${s.rating||'—'}</div>
+            <div class="history-info">
+              <div class="history-date">${History.formatDate(s.date)}</div>
+              <div class="history-detail">Goal: ${fmtDur(goalDur)}${s.sessionNotes ? ' • '+s.sessionNotes.slice(0,40) : ''}</div>
+            </div>
+            <div class="history-chevron">›</div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    $('btn-add-past').onclick = () => _showAddHistoricalModal();
+    $('history-list').querySelectorAll('.history-item').forEach(el => {
+      el.onclick = () => _showSessionDetailModal(el.dataset.id);
+    });
+  }
+
+  function renderSettings() {
+    const s = Settings.getAll();
+    const syncTime = s.lastSyncTime ? new Date(s.lastSyncTime).toLocaleString() : 'Never';
+    $('screen-settings').innerHTML = `
+      <h1 class="page-title">Settings</h1>
+      <div class="card">
+        <div class="section-title">Google Sheets Sync</div>
+        <div class="input-group"><label>Apps Script Web App URL</label>
+          <input class="input" id="settings-sheets-url" value="${s.sheetsWebAppUrl||''}" placeholder="https://script.google.com/...">
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px">Last sync: ${syncTime}</div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-secondary btn-sm" id="btn-sync-push">Push to Sheet</button>
+          <button class="btn btn-secondary btn-sm" id="btn-sync-pull">Pull from Sheet</button>
+        </div>
+        <div id="sync-status" style="margin-top:8px;font-size:13px;color:var(--text-muted)"></div>
+      </div>
+      <div class="card">
+        <div class="section-title">Defaults</div>
+        <div class="settings-row">
+          <div><div class="settings-label">Audio Alerts</div></div>
+          <button class="btn btn-sm btn-secondary" id="btn-toggle-audio" style="width:auto">${s.audioEnabled?'On':'Off'}</button>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Vibration</div></div>
+          <button class="btn btn-sm btn-secondary" id="btn-toggle-vib" style="width:auto">${s.vibrationEnabled?'On':'Off'}</button>
+        </div>
+        <div class="settings-row">
+          <div><div class="settings-label">Wake Lock</div><div class="settings-desc">Keep screen on during timer</div></div>
+          <button class="btn btn-sm btn-secondary" id="btn-toggle-wake" style="width:auto">${s.wakeLockEnabled?'On':'Off'}</button>
+        </div>
+      </div>`;
+
+    $('settings-sheets-url').onchange = (e) => Settings.set('sheetsWebAppUrl', e.target.value.trim());
+    $('btn-sync-push').onclick = async () => {
+      $('sync-status').textContent = 'Syncing...';
+      const r = await Sheets.syncToSheets();
+      $('sync-status').textContent = r.success ? r.message : r.error;
+    };
+    $('btn-sync-pull').onclick = async () => {
+      $('sync-status').textContent = 'Fetching...';
+      const r = await Sheets.fetchFromSheets();
+      $('sync-status').textContent = r.success ? r.message : r.error;
+    };
+    $('btn-toggle-audio').onclick = (e) => { Settings.set('audioEnabled', !Settings.get('audioEnabled')); e.target.textContent = Settings.get('audioEnabled')?'On':'Off'; };
+    $('btn-toggle-vib').onclick = (e) => { Settings.set('vibrationEnabled', !Settings.get('vibrationEnabled')); e.target.textContent = Settings.get('vibrationEnabled')?'On':'Off'; };
+    $('btn-toggle-wake').onclick = (e) => { Settings.set('wakeLockEnabled', !Settings.get('wakeLockEnabled')); e.target.textContent = Settings.get('wakeLockEnabled')?'On':'Off'; };
+  }
+
+  // --- Modals ---
+  function _showAddHistoricalModal() {
+    const today = new Date().toISOString().split('T')[0];
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `<div class="modal">
+      <div class="modal-title">Add Past Session</div>
+      <div class="input-group"><label>Date</label><input class="input" type="date" id="hist-date" value="${today}"></div>
+      <div class="input-group"><label>Goal Duration (seconds)</label><input class="input" type="number" id="hist-dur" value="30" min="5"></div>
+      <div class="input-group"><label>Rating (1-5)</label>
+        <div class="rating-group" id="hist-rating">${[1,2,3,4,5].map(r=>`<button class="rating-btn" data-rating="${r}">${r}</button>`).join('')}</div>
+      </div>
+      <div class="input-group"><label>Notes</label><textarea class="input" id="hist-notes" rows="2" placeholder="Optional"></textarea></div>
+      <button class="btn btn-primary" id="btn-hist-save">Save</button>
+      <button class="btn btn-secondary" id="btn-hist-cancel" style="margin-top:8px">Cancel</button>
+    </div>`;
+    document.body.appendChild(overlay);
+
+    let rating = 3;
+    overlay.querySelectorAll('.rating-btn').forEach(btn => {
+      btn.onclick = () => {
+        overlay.querySelectorAll('.rating-btn').forEach(b=>b.classList.remove('active'));
+        btn.classList.add('active');
+        rating = parseInt(btn.dataset.rating);
+      };
+    });
+    overlay.querySelector('[data-rating="3"]').classList.add('active');
+
+    overlay.querySelector('#btn-hist-cancel').onclick = () => overlay.remove();
+    overlay.querySelector('#btn-hist-save').onclick = () => {
+      Sheets.addHistoricalSession(
+        overlay.querySelector('#hist-date').value,
+        parseInt(overlay.querySelector('#hist-dur').value) || 30,
+        rating,
+        overlay.querySelector('#hist-notes').value
+      );
+      overlay.remove();
+      Screens.refresh();
+    };
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  }
+
+  function _showEditStepModal(stepIdx, onSave) {
+    const plan = Session.getPlan();
+    const step = plan[stepIdx];
+    if (!step) return;
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `<div class="modal">
+      <div class="modal-title">Edit ${step.type === 'goal' ? 'Goal' : 'Warm-up'} Duration</div>
+      <div class="input-group"><label>Duration (seconds)</label><input class="input" type="number" id="edit-dur" value="${step.durationSec}" min="5"></div>
+      <button class="btn btn-primary" id="btn-edit-save">Save</button>
+      <button class="btn btn-secondary" id="btn-edit-cancel" style="margin-top:8px">Cancel</button>
+    </div>`;
+    document.body.appendChild(overlay);
+    overlay.querySelector('#btn-edit-cancel').onclick = () => overlay.remove();
+    overlay.querySelector('#btn-edit-save').onclick = () => {
+      Session.updateStepDuration(stepIdx, parseInt(overlay.querySelector('#edit-dur').value) || 5);
+      overlay.remove();
+      if (onSave) onSave();
+    };
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  }
+
+  function _showSessionDetailModal(sessionId) {
+    const sessions = Sheets.getAllSessions();
+    const s = sessions.find(x => x.sessionId === sessionId);
+    if (!s) return;
+    const goalDur = History.getGoalDuration(s);
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `<div class="modal">
+      <div class="modal-title">${History.formatDate(s.date)}</div>
+      <div class="card" style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px">
+          <span>Rating</span><span class="text-accent">${s.rating||'—'}/5 (${History.ratingLabel(s.rating)})</span>
+        </div>
+        <div style="display:flex;justify-content:space-between">
+          <span>Goal Duration</span><span style="font-family:var(--font-mono)">${fmtDur(goalDur)}</span>
+        </div>
+      </div>
+      ${s.steps ? `<div class="section-title">Steps</div>${s.steps.map((st,i)=>`
+        <div class="step-item"><div class="step-dot" style="background:var(--green)"></div><div class="step-info">
+          <div class="step-type">${st.stepType==='goal'?'🎯 Goal':`Warm-up ${i+1}`}</div>
+          <div class="step-duration">${fmtDur(st.actualDurationSec||st.plannedDurationSec)}</div>
+          ${st.notes?`<div style="font-size:12px;color:var(--text-muted);margin-top:2px">${st.notes}</div>`:''}
+        </div></div>`).join('')}` : ''}
+      ${s.sessionNotes ? `<div class="card" style="margin-top:14px"><div class="section-title">Notes</div><p style="font-size:14px;line-height:1.5">${s.sessionNotes}</p></div>` : ''}
+      <button class="btn btn-danger btn-sm" id="btn-delete-session" style="margin-top:14px">Delete Session</button>
+      <button class="btn btn-secondary" id="btn-detail-close" style="margin-top:8px">Close</button>
+    </div>`;
+    document.body.appendChild(overlay);
+    overlay.querySelector('#btn-detail-close').onclick = () => overlay.remove();
+    const deleteBtn = overlay.querySelector('#btn-delete-session');
+    deleteBtn.onclick = () => {
+      if (deleteBtn.dataset.confirmed) {
+        Sheets.deleteSessionLocal(sessionId);
+        overlay.remove();
+        Screens.refresh();
+      } else {
+        deleteBtn.dataset.confirmed = 'true';
+        deleteBtn.textContent = 'Tap Again to Confirm';
+        deleteBtn.style.background = 'var(--red)';
+        deleteBtn.style.color = 'white';
+        setTimeout(() => {
+          deleteBtn.dataset.confirmed = '';
+          deleteBtn.textContent = 'Delete Session';
+          deleteBtn.style.background = '';
+          deleteBtn.style.color = '';
+        }, 3000);
+      }
+    };
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  }
+
+  function refresh() {
+    const active = document.querySelector('.screen.active');
+    if (active) {
+      const id = active.id.replace('screen-', '');
+      const renderers = { dashboard: renderDashboard, progress: renderProgress, history: renderHistory, settings: renderSettings };
+      if (renderers[id]) renderers[id]();
+    }
+  }
+
+  return { renderDashboard, renderSetup, renderTimer, renderComplete, renderProgress, renderHistory, renderSettings, refresh };
+})();

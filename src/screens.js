@@ -8,13 +8,14 @@ const Screens = (() => {
     const count = Sheets.getSessionCount();
     const last = Sheets.getLastSession();
     const lastDate = last ? History.formatDate(last.date) : '—';
+    const lastRating = Settings.get('lastRating');
 
     $('screen-dashboard').innerHTML = `
       <h1 class="page-title">🐾 Separation Anxiety Trainer</h1>
       <div class="suggestion-card">
         <div class="suggestion-label">Next Goal Duration</div>
         <div class="suggestion-value">${fmtDur(suggested)}</div>
-        <div class="suggestion-sub">${last ? `Based on last rating: ${last.rating || '—'}/5` : 'Start your first session!'}</div>
+        <div class="suggestion-sub">${lastRating ? `Based on last rating: ${lastRating}/5` : 'Start your first session!'}</div>
       </div>
       <div class="stats-row" style="grid-template-columns:1fr 1fr">
         <div class="stat-card"><div class="stat-value">${count}</div><div class="stat-label">Sessions</div></div>

@@ -21,8 +21,12 @@ const Sheets = (() => {
   function saveSessionLocal(sessionData) {
     const sessions = getAllSessions();
     sessions.push(sessionData);
-    // Sort by date descending
-    sessions.sort((a, b) => b.date.localeCompare(a.date));
+    // Sort by date descending, then by sessionId descending (newest first on same date)
+    sessions.sort((a, b) => {
+      const dateCmp = b.date.localeCompare(a.date);
+      if (dateCmp !== 0) return dateCmp;
+      return b.sessionId.localeCompare(a.sessionId);
+    });
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
 
     // Add to sync queue
@@ -71,6 +75,8 @@ const Sheets = (() => {
     };
 
     saveSessionLocal(sessionData);
+    // Update settings so suggestion logic stays in sync
+    Settings.setAll({ lastGoalDurationSec: goalDurationSec, lastRating: rating });
     return sessionData;
   }
 

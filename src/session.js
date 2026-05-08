@@ -21,19 +21,21 @@ const Session = (() => {
     if (count <= 0) return [];
 
     const warmups = [];
-    const minRatio = 0.1;
-    const maxRatio = 0.6;
+    const MAX_WARMUP = 30; // Never exceed 30 seconds
 
     if (mode === 'increasing') {
+      // Fixed exponential curve from 1s up to 30s, independent of goal
+      const start = 1;
+      const end = MAX_WARMUP;
       for (let i = 1; i <= count; i++) {
-        const ratio = minRatio + (maxRatio - minRatio) * (i / count);
-        warmups.push(Math.max(5, Math.round(goalDuration * ratio)));
+        const t = i / (count + 1); // +1 so we don't hit the cap exactly
+        const dur = Math.round(start * Math.pow(end / start, t));
+        warmups.push(Math.max(1, Math.min(MAX_WARMUP, dur)));
       }
     } else {
-      // Randomized mode
+      // Randomized: short random durations between 1-20s
       for (let i = 0; i < count; i++) {
-        const ratio = minRatio + Math.random() * (maxRatio - minRatio);
-        warmups.push(Math.max(5, Math.round(goalDuration * ratio)));
+        warmups.push(Math.max(1, Math.round(1 + Math.random() * 19)));
       }
       // Shuffle
       for (let i = warmups.length - 1; i > 0; i--) {
@@ -85,7 +87,7 @@ const Session = (() => {
 
   function updateStepDuration(index, newDuration) {
     if (_plan[index]) {
-      _plan[index].durationSec = Math.max(5, newDuration);
+      _plan[index].durationSec = Math.max(1, newDuration);
     }
   }
 

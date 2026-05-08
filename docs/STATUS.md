@@ -1,4 +1,4 @@
-# SA Trainer — Implementation Status
+# Separation Anxiety Trainer — Implementation Status
 
 ## Phase 1: Project Setup ✅
 - [x] Create `index.html` with PWA meta tags & iOS safe areas
@@ -35,10 +35,13 @@
 - [x] Made "End Step Early" button always visible during timer countdown
 - [x] Removed streak stat (not relevant with weekly training breaks)
 - [x] Renamed "SA Trainer" → "Separation Anxiety Trainer" everywhere
+- [x] Fixed rating not updating on dashboard (read from Settings, update on historical add)
+- [x] Warm-ups now short fixed durations (1-30s), independent of goal duration
 
 ## Phase 6: Deployment & Polish ⏳
-- [ ] Generate PWA icons (192x192, 512x512)
-- [ ] Deploy to GitHub Pages
+- [x] Generated and copied PWA icons (192x192 + 512x512)
+- [ ] Commit latest changes and push to GitHub
+- [ ] Deploy to GitHub Pages or Vercel
 - [ ] Set up Google Sheet + Apps Script backend
 - [ ] Paste Web App URL into app Settings
 - [ ] Test on iPhone Safari → Add to Home Screen

@@ -68,8 +68,13 @@ const Screens = (() => {
     let currentCount = s.warmupCount;
     let currentMode = s.warmupMode;
 
+    function buildAndRefreshPlanList() {
+      Session.buildPlan(currentGoal, currentCount, currentMode);
+      refreshPlanList();
+    }
+
     function refreshPlanList() {
-      const p = Session.buildPlan(currentGoal, currentCount, currentMode);
+      const p = Session.getPlan();
       const list = $('setup-step-list');
       list.innerHTML = p.map((step, i) => `
         <li class="step-item" data-idx="${i}">
@@ -84,29 +89,28 @@ const Screens = (() => {
         btn.onclick = () => _showEditStepModal(parseInt(btn.dataset.idx), () => refreshPlanList());
       });
     }
-    refreshPlanList();
+    buildAndRefreshPlanList();
 
-    $('wu-minus').onclick = () => { currentCount = Math.max(0, currentCount-1); $('wu-count').textContent = currentCount; refreshPlanList(); };
-    $('wu-plus').onclick = () => { currentCount = Math.min(10, currentCount+1); $('wu-count').textContent = currentCount; refreshPlanList(); };
+    $('wu-minus').onclick = () => { currentCount = Math.max(0, currentCount-1); $('wu-count').textContent = currentCount; buildAndRefreshPlanList(); };
+    $('wu-plus').onclick = () => { currentCount = Math.min(10, currentCount+1); $('wu-count').textContent = currentCount; buildAndRefreshPlanList(); };
 
     $('screen-setup').querySelectorAll('.toggle-option').forEach(btn => {
       btn.onclick = () => {
         $('screen-setup').querySelectorAll('.toggle-option').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentMode = btn.dataset.mode;
-        refreshPlanList();
+        buildAndRefreshPlanList();
       };
     });
 
     const goalStep = 5;
-    $('goal-minus').onclick = () => { currentGoal = Math.max(5, currentGoal - (currentGoal > 60 ? 15 : goalStep)); $('goal-dur').textContent = fmtDur(currentGoal); refreshPlanList(); };
-    $('goal-plus').onclick = () => { currentGoal += (currentGoal >= 60 ? 15 : goalStep); $('goal-dur').textContent = fmtDur(currentGoal); refreshPlanList(); };
-    $('btn-regen').onclick = refreshPlanList;
+    $('goal-minus').onclick = () => { currentGoal = Math.max(5, currentGoal - (currentGoal > 60 ? 15 : goalStep)); $('goal-dur').textContent = fmtDur(currentGoal); buildAndRefreshPlanList(); };
+    $('goal-plus').onclick = () => { currentGoal += (currentGoal >= 60 ? 15 : goalStep); $('goal-dur').textContent = fmtDur(currentGoal); buildAndRefreshPlanList(); };
+    $('btn-regen').onclick = buildAndRefreshPlanList;
     $('btn-back-dash').onclick = () => App.showScreen('dashboard');
 
     $('btn-begin-session').onclick = () => {
       Settings.setAll({ warmupCount: currentCount, warmupMode: currentMode });
-      Session.buildPlan(currentGoal, currentCount, currentMode);
       Session.startSession();
       renderTimer();
       App.showScreen('timer', true);
@@ -138,15 +142,13 @@ const Screens = (() => {
         <button class="btn btn-primary btn-sm" id="btn-timer-start">Start</button>
         <button class="btn btn-secondary btn-sm hidden" id="btn-timer-pause">Pause</button>
         <button class="btn btn-secondary btn-sm hidden" id="btn-timer-resume">Resume</button>
+        <button class="btn btn-danger btn-sm hidden" id="btn-timer-end">End Step Early</button>
       </div>
       <div class="hidden" id="timer-notes-area" style="margin-top:20px">
         <textarea class="input" id="timer-step-notes" placeholder="Notes for this step (optional)" rows="2"></textarea>
       </div>
       <div class="hidden" id="timer-next-area" style="margin-top:14px">
         <button class="btn btn-primary" id="btn-timer-next">${Session.isLastStep() ? 'Complete Session' : 'Next Step →'}</button>
-      </div>
-      <div style="margin-top:14px">
-        <button class="btn btn-danger btn-sm" id="btn-timer-end">End Step Early</button>
       </div>
       <ul class="step-list" style="margin-top:24px" id="timer-step-overview"></ul>`;
 
@@ -161,6 +163,7 @@ const Screens = (() => {
     const onComplete = () => {
       Session.recordStepActual(step.durationSec);
       $('btn-timer-pause').classList.add('hidden');
+      $('btn-timer-end').classList.add('hidden');
       $('timer-notes-area').classList.remove('hidden');
       $('timer-next-area').classList.remove('hidden');
       _renderStepOverview();
@@ -170,6 +173,7 @@ const Screens = (() => {
       Timer.start(step.durationSec, { onTick, onComplete });
       $('btn-timer-start').classList.add('hidden');
       $('btn-timer-pause').classList.remove('hidden');
+      $('btn-timer-end').classList.remove('hidden');
     };
 
     $('btn-timer-pause').onclick = () => {
@@ -184,12 +188,23 @@ const Screens = (() => {
       $('btn-timer-pause').classList.remove('hidden');
     };
 
-    $('btn-timer-end').onclick = () => {
-      const elapsed = Timer.getElapsed();
-      Timer.stop();
-      Session.recordStepActual(elapsed);
-      _finishStep();
+    const endBtn = $('btn-timer-end');
+    endBtn.onclick = () => {
+      if (endBtn.dataset.confirmed) {
+        const elapsed = Timer.getElapsed();
+        Timer.stop();
+        Session.recordStepActual(elapsed);
+        _finishStep();
+      } else {
+        endBtn.dataset.confirmed = 'true';
+        endBtn.textContent = 'Tap to Confirm';
+        setTimeout(() => {
+          endBtn.dataset.confirmed = '';
+          endBtn.textContent = 'End Step Early';
+        }, 3000);
+      }
     };
+
 
     $('btn-timer-next').onclick = () => {
       const notes = $('timer-step-notes')?.value || '';
@@ -245,7 +260,8 @@ const Screens = (() => {
       <div class="input-group"><label>Session Notes</label>
         <textarea class="input" id="complete-notes" placeholder="How was your dog? Any observations..." rows="3"></textarea>
       </div>
-      <button class="btn btn-primary" id="btn-save-session">Save Session</button>`;
+      <button class="btn btn-primary" id="btn-save-session">Save Session</button>
+      <button class="btn btn-secondary" id="btn-complete-discard" style="margin-top:14px; color: var(--red); border-color: rgba(248, 113, 113, 0.3);">Discard Session</button>`;
 
     $('rating-group').querySelectorAll('.rating-btn').forEach(btn => {
       btn.onclick = () => {
@@ -263,6 +279,24 @@ const Screens = (() => {
       Settings.setAll({ lastGoalDurationSec: goalDur, lastRating: rating });
       Sheets.syncToSheets(); // fire and forget
       App.showScreen('dashboard');
+    };
+
+    const discardBtn = $('btn-complete-discard');
+    discardBtn.onclick = () => {
+      if (discardBtn.dataset.confirmed) {
+        App.showScreen('dashboard');
+      } else {
+        discardBtn.dataset.confirmed = 'true';
+        discardBtn.textContent = 'Tap to Confirm Discard';
+        discardBtn.style.background = 'var(--red)';
+        discardBtn.style.color = 'white';
+        setTimeout(() => {
+          discardBtn.dataset.confirmed = '';
+          discardBtn.textContent = 'Discard Session';
+          discardBtn.style.background = '';
+          discardBtn.style.color = 'var(--red)';
+        }, 3000);
+      }
     };
   }
 

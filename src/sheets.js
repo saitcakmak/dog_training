@@ -86,18 +86,24 @@ const Sheets = (() => {
    */
   function getGoalDurationSeries() {
     const sessions = getAllSessions();
-    return sessions
-      .map(s => {
-        const goalStep = s.steps?.find(st => st.stepType === 'goal');
-        if (!goalStep) return null;
-        return {
+    const dataByDate = {};
+    
+    sessions.forEach(s => {
+      const goalStep = s.steps?.find(st => st.stepType === 'goal');
+      if (!goalStep) return;
+      
+      const duration = goalStep.actualDurationSec || goalStep.plannedDurationSec;
+      
+      if (!dataByDate[s.date] || duration > dataByDate[s.date].duration) {
+        dataByDate[s.date] = {
           date: s.date,
-          duration: goalStep.actualDurationSec || goalStep.plannedDurationSec,
+          duration: duration,
           rating: s.rating,
         };
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.date.localeCompare(b.date));
+      }
+    });
+
+    return Object.values(dataByDate).sort((a, b) => a.date.localeCompare(b.date));
   }
 
   /**

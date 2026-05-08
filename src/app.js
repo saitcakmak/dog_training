@@ -26,6 +26,20 @@ const App = (() => {
 
     // Show dashboard
     showScreen('dashboard');
+
+    // Auto-pull from sheets on load
+    Sheets.fetchFromSheets().then((res) => {
+      if (res && res.success) Screens.refresh();
+    });
+
+    // Auto-pull when app is brought back to foreground
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        Sheets.fetchFromSheets().then((res) => {
+          if (res && res.success) Screens.refresh();
+        });
+      }
+    });
   }
 
   function showScreen(name, hideNav = false) {

@@ -397,7 +397,12 @@ const Screens = (() => {
     overlay.innerHTML = `<div class="modal">
       <div class="modal-title">Add Past Session</div>
       <div class="input-group"><label>Date</label><input class="input" type="date" id="hist-date" value="${today}"></div>
-      <div class="input-group"><label>Goal Duration (seconds)</label><input class="input" type="number" id="hist-dur" value="30" min="5"></div>
+      <div class="input-group"><label>Goal Duration</label>
+        <div style="display:flex; gap:10px;">
+          <div style="flex:1;"><input class="input" type="number" id="hist-dur-min" value="0" min="0" placeholder="Min"><div style="font-size:12px;color:var(--text-muted);margin-top:4px;text-align:center;">Minutes</div></div>
+          <div style="flex:1;"><input class="input" type="number" id="hist-dur-sec" value="30" min="0" max="59" placeholder="Sec"><div style="font-size:12px;color:var(--text-muted);margin-top:4px;text-align:center;">Seconds</div></div>
+        </div>
+      </div>
       <div class="input-group"><label>Rating (1-5)</label>
         <div class="rating-group" id="hist-rating">${[1,2,3,4,5].map(r=>`<button class="rating-btn" data-rating="${r}">${r}</button>`).join('')}</div>
       </div>
@@ -419,9 +424,13 @@ const Screens = (() => {
 
     overlay.querySelector('#btn-hist-cancel').onclick = () => overlay.remove();
     overlay.querySelector('#btn-hist-save').onclick = () => {
+      const min = parseInt(overlay.querySelector('#hist-dur-min').value) || 0;
+      const sec = parseInt(overlay.querySelector('#hist-dur-sec').value) || 0;
+      const totalSec = Math.max(5, (min * 60) + sec);
+      
       Sheets.addHistoricalSession(
         overlay.querySelector('#hist-date').value,
-        parseInt(overlay.querySelector('#hist-dur').value) || 30,
+        totalSec,
         rating,
         overlay.querySelector('#hist-notes').value
       );

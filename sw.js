@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sa-trainer-v1';
+const CACHE_NAME = 'sa-trainer-v2';
 const ASSETS = [
   '/',
   '/index.html',
@@ -32,7 +32,7 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch — cache-first for app assets, network-first for API
+// Fetch — Network-first strategy for app assets
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
@@ -42,12 +42,17 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((response) => {
+    fetch(event.request)
+      .then((response) => {
+        // Network successful: clone the response and update the cache
         const clone = response.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         return response;
-      });
-    })
+      })
+      .catch(() => {
+        // Network failed (offline): fallback to cache
+        return caches.match(event.request);
+      })
   );
 });
+

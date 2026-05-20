@@ -20,9 +20,17 @@ const History = (() => {
 
   function formatDate(dateStr) {
     if (!dateStr) return '—';
-    const d = new Date(dateStr + 'T12:00:00');
+    
+    // If it's already a full ISO string, just parse it. 
+    // Otherwise append T12:00:00 to avoid timezone shifts for YYYY-MM-DD
+    let d;
+    if (dateStr.includes('T')) {
+      d = new Date(dateStr);
+    } else {
+      d = new Date(dateStr + 'T12:00:00');
+    }
+
     if (isNaN(d.getTime())) return dateStr;
-    // Sanity check: reject dates with unreasonable years
     const year = d.getFullYear();
     if (year < 1900 || year > 2100) return dateStr;
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

@@ -350,7 +350,10 @@ const Screens = (() => {
         <div class="input-group"><label>Apps Script Web App URL</label>
           <input class="input" id="settings-sheets-url" value="${s.sheetsWebAppUrl||''}" placeholder="https://script.google.com/...">
         </div>
-        <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px">Last sync: ${syncTime}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px">
+          Ensure script is deployed as <b>"Execute as: Me"</b> and <b>"Who has access: Anyone"</b>.
+          <br>Last sync: ${syncTime}
+        </div>
         <div style="display:flex;gap:8px">
           <button class="btn btn-secondary btn-sm" id="btn-sync-push">Push to Sheet</button>
           <button class="btn btn-secondary btn-sm" id="btn-sync-pull">Pull from Sheet</button>

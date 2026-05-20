@@ -174,9 +174,10 @@ const Sheets = (() => {
         return { success: true, message: 'Nothing to sync' };
       }
 
+      // Use text/plain to avoid CORS preflight (OPTIONS) request which GAS doesn't handle natively
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify({ action: 'saveSessions', sessions: queue }),
       });
 
@@ -197,17 +198,28 @@ const Sheets = (() => {
     if (!url) return { success: false, error: 'No Google Sheets URL configured' };
 
     try {
-      const response = await fetch(`${url}?action=getSessions`);
+      // Handle URL parameter concatenation correctly
+      const sep = url.includes('?') ? '&' : '?';
+      const fetchUrl = `${url}${sep}action=getSessions&_=${Date.now()}`; // cache-buster
+
+      const response = await fetch(fetchUrl);
       if (response.ok) {
         const data = await response.json();
-        if (data.sessions) {
+        if (data && data.sessions) {
           localStorage.setItem(SESSIONS_KEY, JSON.stringify(data.sessions));
           Settings.set('lastSyncTime', new Date().toISOString());
           return { success: true, message: `Loaded ${data.sessions.length} session(s)` };
+        } else if (data && data.error) {
+          return { success: false, error: 'Server error: ' + data.error };
         }
+      } else {
+        const text = await response.text();
+        console.error('Fetch failed response:', text);
+        return { success: false, error: `Fetch failed (${response.status})` };
       }
-      return { success: false, error: 'Fetch failed' };
+      return { success: false, error: 'Fetch failed: Invalid response' };
     } catch (e) {
+      console.error('Fetch error:', e);
       return { success: false, error: 'Fetch failed: ' + e.message };
     }
   }

@@ -54,8 +54,15 @@ function getSessions() {
 
     const sid = obj.session_id;
     if (!sessionMap[sid]) {
+      let d = obj.date;
+      if (d instanceof Date) {
+        d = Utilities.formatDate(d, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), "yyyy-MM-dd");
+      } else if (typeof d === 'string') {
+        d = d.split('T')[0];
+      }
+
       sessionMap[sid] = {
-        date: obj.date,
+        date: d,
         sessionId: sid,
         rating: obj.session_rating || null,
         sessionNotes: obj.session_notes || '',
@@ -74,7 +81,15 @@ function getSessions() {
     });
   });
 
-  const sessions = Object.values(sessionMap).sort((a, b) => b.date.localeCompare(a.date));
+  const sessions = Object.values(sessionMap).sort((a, b) => {
+    // Robust date sorting (handles both Date objects and strings)
+    const dateA = new Date(a.date);
+    const dateB = new Date(b.date);
+    if (dateA.getTime() !== dateB.getTime()) return dateB - dateA;
+    // Secondary sort by sessionId if dates are same
+    return String(b.sessionId).localeCompare(String(a.sessionId));
+  });
+
   return { sessions };
 }
 

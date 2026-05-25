@@ -10,7 +10,6 @@ const Settings = (() => {
     warmupMode: 'increasing', // 'increasing' | 'randomized'
     lastGoalDurationSec: 30,
     lastRating: null,
-    audioEnabled: true,
     vibrationEnabled: true,
     wakeLockEnabled: true,
     sheetsWebAppUrl: '',

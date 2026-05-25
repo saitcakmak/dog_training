@@ -363,10 +363,6 @@ const Screens = (() => {
       <div class="card">
         <div class="section-title">Defaults</div>
         <div class="settings-row">
-          <div><div class="settings-label">Audio Alerts</div></div>
-          <button class="btn btn-sm btn-secondary" id="btn-toggle-audio" style="width:auto">${s.audioEnabled?'On':'Off'}</button>
-        </div>
-        <div class="settings-row">
           <div><div class="settings-label">Vibration</div></div>
           <button class="btn btn-sm btn-secondary" id="btn-toggle-vib" style="width:auto">${s.vibrationEnabled?'On':'Off'}</button>
         </div>
@@ -387,7 +383,6 @@ const Screens = (() => {
       const r = await Sheets.fetchFromSheets();
       $('sync-status').textContent = r.success ? r.message : r.error;
     };
-    $('btn-toggle-audio').onclick = (e) => { Settings.set('audioEnabled', !Settings.get('audioEnabled')); e.target.textContent = Settings.get('audioEnabled')?'On':'Off'; };
     $('btn-toggle-vib').onclick = (e) => { Settings.set('vibrationEnabled', !Settings.get('vibrationEnabled')); e.target.textContent = Settings.get('vibrationEnabled')?'On':'Off'; };
     $('btn-toggle-wake').onclick = (e) => { Settings.set('wakeLockEnabled', !Settings.get('wakeLockEnabled')); e.target.textContent = Settings.get('wakeLockEnabled')?'On':'Off'; };
   }

@@ -95,35 +95,8 @@ const Timer = (() => {
     }
   }
 
-  // --- Audio Alert ---
+  // --- Alert (Vibration only) ---
   function _playAlert() {
-    if (!Settings.get('audioEnabled')) return;
-
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      // Play a pleasant two-tone chime
-      const playTone = (freq, startTime, duration) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.3, startTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(startTime);
-        osc.stop(startTime + duration);
-      };
-
-      const now = ctx.currentTime;
-      playTone(880, now, 0.15);
-      playTone(1100, now + 0.18, 0.15);
-      playTone(1320, now + 0.36, 0.25);
-    } catch (e) {
-      console.warn('Audio alert failed:', e);
-    }
-
-    // Vibration
     if (Settings.get('vibrationEnabled') && 'vibrate' in navigator) {
       navigator.vibrate([200, 100, 200]);
     }

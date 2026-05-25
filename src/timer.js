@@ -13,6 +13,8 @@ const Timer = (() => {
   let _startWallTime = null;
   let _pauseElapsed = 0;
 
+  let _alertPlayed = false;
+
   function start(durationSec, { onTick, onComplete } = {}) {
     stop();
     _total = durationSec;
@@ -22,6 +24,7 @@ const Timer = (() => {
     _state = 'running';
     _pauseElapsed = 0;
     _startWallTime = Date.now();
+    _alertPlayed = false;
 
     _acquireWakeLock();
     _tick();
@@ -31,17 +34,18 @@ const Timer = (() => {
   function _tick() {
     if (_state !== 'running') return;
 
-    const elapsed = (Date.now() - _startWallTime) / 1000 + _pauseElapsed;
-    _remaining = Math.max(0, _total - Math.floor(elapsed));
+    const elapsedRaw = (Date.now() - _startWallTime) / 1000 + _pauseElapsed;
+    const elapsedFloor = Math.floor(elapsedRaw);
+    
+    _remaining = Math.max(0, _total - elapsedFloor);
+    const overtime = Math.max(0, elapsedFloor - _total);
 
-    if (_onTick) _onTick(_remaining, _total);
+    if (_onTick) _onTick(_remaining, _total, overtime, elapsedFloor);
 
-    if (_remaining <= 0) {
-      _state = 'done';
-      clearInterval(_interval);
-      _interval = null;
+    // Alert exactly once when target is reached
+    if (_remaining === 0 && !_alertPlayed) {
+      _alertPlayed = true;
       _playAlert();
-      if (_onComplete) _onComplete();
     }
   }
 
@@ -73,7 +77,11 @@ const Timer = (() => {
   function getState() { return _state; }
   function getRemaining() { return _remaining; }
   function getTotal() { return _total; }
-  function getElapsed() { return _total - _remaining; }
+  function getElapsed() { 
+    if (_state === 'idle') return 0;
+    const current = (_state === 'running') ? (Date.now() - _startWallTime) / 1000 : 0;
+    return Math.floor(current + _pauseElapsed);
+  }
 
   // --- Wake Lock ---
   async function _acquireWakeLock() {

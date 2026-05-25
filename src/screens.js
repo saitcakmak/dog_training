@@ -136,13 +136,14 @@ const Screens = (() => {
               stroke-dasharray="${circumference}" stroke-dashoffset="0" id="timer-progress"/>
           </svg>
           <div class="timer-time" id="timer-text">${fmtDur(step.durationSec)}</div>
+          <div id="timer-overtime-label" class="timer-overtime-label hidden">Overtime</div>
         </div>
       </div>
       <div class="timer-controls">
         <button class="btn btn-primary btn-sm" id="btn-timer-start">Start</button>
         <button class="btn btn-secondary btn-sm hidden" id="btn-timer-pause">Pause</button>
         <button class="btn btn-secondary btn-sm hidden" id="btn-timer-resume">Resume</button>
-        <button class="btn btn-danger btn-sm hidden" id="btn-timer-end">End Step Early</button>
+        <button class="btn btn-primary btn-sm hidden" id="btn-timer-finish">Finish Step</button>
       </div>
       <div class="hidden" id="timer-notes-area" style="margin-top:20px">
         <textarea class="input" id="timer-step-notes" placeholder="Notes for this step (optional)" rows="2"></textarea>
@@ -154,16 +155,26 @@ const Screens = (() => {
 
     _renderStepOverview();
 
-    const onTick = (remaining, total) => {
-      $('timer-text').textContent = fmtDur(remaining);
-      const pct = (total - remaining) / total;
-      $('timer-progress').setAttribute('stroke-dashoffset', circumference * (1 - pct));
+    const onTick = (remaining, total, overtime, elapsed) => {
+      if (overtime > 0) {
+        $('timer-text').textContent = '+' + fmtDur(overtime);
+        $('timer-text').classList.add('text-accent');
+        $('timer-overtime-label').classList.remove('hidden');
+        $('timer-progress').setAttribute('stroke-dashoffset', 0); // Keep full
+        $('timer-progress').classList.add('overtime-ring');
+        $('btn-timer-finish').classList.remove('btn-primary');
+        $('btn-timer-finish').classList.add('btn-success');
+      } else {
+        $('timer-text').textContent = fmtDur(remaining);
+        const pct = (total - remaining) / total;
+        $('timer-progress').setAttribute('stroke-dashoffset', circumference * (1 - pct));
+      }
     };
 
     const onComplete = () => {
       Session.recordStepActual(step.durationSec);
       $('btn-timer-pause').classList.add('hidden');
-      $('btn-timer-end').classList.add('hidden');
+      $('btn-timer-finish').classList.add('hidden');
       $('timer-notes-area').classList.remove('hidden');
       $('timer-next-area').classList.remove('hidden');
       _renderStepOverview();
@@ -173,7 +184,7 @@ const Screens = (() => {
       Timer.start(step.durationSec, { onTick, onComplete });
       $('btn-timer-start').classList.add('hidden');
       $('btn-timer-pause').classList.remove('hidden');
-      $('btn-timer-end').classList.remove('hidden');
+      $('btn-timer-finish').classList.remove('hidden');
     };
 
     $('btn-timer-pause').onclick = () => {
@@ -188,19 +199,26 @@ const Screens = (() => {
       $('btn-timer-pause').classList.remove('hidden');
     };
 
-    const endBtn = $('btn-timer-end');
-    endBtn.onclick = () => {
-      if (endBtn.dataset.confirmed) {
+    const finishBtn = $('btn-timer-finish');
+    finishBtn.onclick = () => {
+      const isOvertime = Timer.getElapsed() >= step.durationSec;
+      
+      if (isOvertime || finishBtn.dataset.confirmed) {
         const elapsed = Timer.getElapsed();
         Timer.stop();
         Session.recordStepActual(elapsed);
-        _finishStep();
+        
+        $('btn-timer-pause').classList.add('hidden');
+        $('btn-timer-finish').classList.add('hidden');
+        $('timer-notes-area').classList.remove('hidden');
+        $('timer-next-area').classList.remove('hidden');
+        _renderStepOverview();
       } else {
-        endBtn.dataset.confirmed = 'true';
-        endBtn.textContent = 'Tap to Confirm';
+        finishBtn.dataset.confirmed = 'true';
+        finishBtn.textContent = 'Tap to Confirm';
         setTimeout(() => {
-          endBtn.dataset.confirmed = '';
-          endBtn.textContent = 'End Step Early';
+          finishBtn.dataset.confirmed = '';
+          finishBtn.textContent = 'Finish Step';
         }, 3000);
       }
     };
@@ -209,7 +227,6 @@ const Screens = (() => {
     $('btn-timer-next').onclick = () => {
       const notes = $('timer-step-notes')?.value || '';
       Session.setStepNotes(stepIdx, notes);
-      Timer.stop();
       _finishStep();
     };
   }

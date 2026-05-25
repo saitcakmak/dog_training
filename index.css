@@ -190,6 +190,12 @@ body { padding-top: var(--safe-top); }
   border: 1px solid rgba(248, 113, 113, 0.3);
 }
 
+.btn-success {
+  background: var(--green-dim);
+  color: var(--green);
+  border: 1px solid rgba(74, 222, 128, 0.3);
+}
+
 .btn-sm { padding: 10px 16px; font-size: 14px; width: auto; }
 .btn-icon { width: 44px; height: 44px; padding: 0; border-radius: var(--radius-sm); }
 
@@ -358,6 +364,30 @@ textarea { resize: vertical; min-height: 80px; }
   font-size: 48px;
   font-weight: 700;
   letter-spacing: -1px;
+  transition: color 0.3s ease;
+}
+
+.timer-overtime-label {
+  position: absolute;
+  top: calc(50% + 36px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.overtime-ring {
+  stroke: var(--accent) !important;
+  animation: pulse-ring 2s infinite ease-in-out;
+}
+
+@keyframes pulse-ring {
+  0% { stroke-opacity: 1; }
+  50% { stroke-opacity: 0.5; }
+  100% { stroke-opacity: 1; }
 }
 
 .timer-step-label {

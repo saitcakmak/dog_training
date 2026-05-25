@@ -37,14 +37,26 @@ const History = (() => {
   }
 
   function ratingClass(r) {
-    if (r >= 4) return 'good';
-    if (r === 3) return 'ok';
-    return 'bad';
+    if (r === 'amazing' || r >= 4) return 'good';
+    if (r === 'good' || r === 3) return 'ok';
+    return 'bad'; // too_hard, 1, 2
   }
 
   function ratingLabel(r) {
+    if (r === 'amazing') return 'Amazing';
+    if (r === 'good') return 'Good';
+    if (r === 'too_hard') return 'Too Hard';
     const labels = { 1: 'Too Hard', 2: 'Struggled', 3: 'OK', 4: 'Good', 5: 'Great' };
-    return labels[r] || '—';
+    return labels[r] || r || '—';
+  }
+
+  function ratingShort(r) {
+    if (r === 'amazing' || r === 5) return '🤩';
+    if (r === 4) return '😊';
+    if (r === 'good' || r === 3) return '🙂';
+    if (r === 2) return '😟';
+    if (r === 'too_hard' || r === 1) return '🥵';
+    return r || '—';
   }
 
   function getGoalDuration(session) {
@@ -52,5 +64,5 @@ const History = (() => {
     return goal ? (goal.actualDurationSec || goal.plannedDurationSec) : null;
   }
 
-  return { formatDuration, formatDate, ratingClass, ratingLabel, getGoalDuration };
+  return { formatDuration, formatDate, ratingClass, ratingLabel, ratingShort, getGoalDuration };
 })();

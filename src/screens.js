@@ -15,7 +15,7 @@ const Screens = (() => {
       <div class="suggestion-card">
         <div class="suggestion-label">Next Goal Duration</div>
         <div class="suggestion-value">${fmtDur(suggested)}</div>
-        <div class="suggestion-sub">${lastRating ? `Based on last rating: ${lastRating}/5` : 'Start your first session!'}</div>
+        <div class="suggestion-sub">${lastRating ? `Based on last rating: ${History.ratingLabel(lastRating)}` : 'Start your first session!'}</div>
       </div>
       <div class="stats-row" style="grid-template-columns:1fr 1fr">
         <div class="stat-card"><div class="stat-value">${count}</div><div class="stat-label">Sessions</div></div>
@@ -272,9 +272,10 @@ const Screens = (() => {
       <div class="card">
         <div class="section-title">How did it go?</div>
         <div class="rating-group" id="rating-group">
-          ${[1,2,3,4,5].map(r => `<button class="rating-btn" data-rating="${r}">${r}</button>`).join('')}
+          <button class="rating-btn" data-rating="too_hard">Too Hard</button>
+          <button class="rating-btn" data-rating="good">Good</button>
+          <button class="rating-btn" data-rating="amazing">Amazing</button>
         </div>
-        <div class="rating-labels"><span>Too Hard</span><span>OK</span><span>Great</span></div>
       </div>
       <div class="input-group"><label>Session Notes</label>
         <textarea class="input" id="complete-notes" placeholder="How was your dog? Any observations..." rows="3"></textarea>
@@ -286,7 +287,7 @@ const Screens = (() => {
       btn.onclick = () => {
         $('rating-group').querySelectorAll('.rating-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        Session.setRating(parseInt(btn.dataset.rating));
+        Session.setRating(btn.dataset.rating);
       };
     });
 
@@ -344,7 +345,7 @@ const Screens = (() => {
           const goalDur = History.getGoalDuration(s);
           const rc = History.ratingClass(s.rating);
           return `<div class="history-item" data-id="${s.sessionId}">
-            <div class="history-rating ${rc}">${s.rating||'—'}</div>
+            <div class="history-rating ${rc}">${History.ratingShort(s.rating)}</div>
             <div class="history-info">
               <div class="history-date">${History.formatDate(s.date)}</div>
               <div class="history-detail">Goal: ${fmtDur(goalDur)}${s.sessionNotes ? ' • '+s.sessionNotes.slice(0,40) : ''}</div>
@@ -420,8 +421,12 @@ const Screens = (() => {
           <div style="flex:1;"><input class="input" type="number" id="hist-dur-sec" value="30" min="0" max="59" placeholder="Sec"><div style="font-size:12px;color:var(--text-muted);margin-top:4px;text-align:center;">Seconds</div></div>
         </div>
       </div>
-      <div class="input-group"><label>Rating (1-5)</label>
-        <div class="rating-group" id="hist-rating">${[1,2,3,4,5].map(r=>`<button class="rating-btn" data-rating="${r}">${r}</button>`).join('')}</div>
+      <div class="input-group"><label>How did it go?</label>
+        <div class="rating-group" id="hist-rating">
+          <button class="rating-btn" data-rating="too_hard">Too Hard</button>
+          <button class="rating-btn" data-rating="good">Good</button>
+          <button class="rating-btn" data-rating="amazing">Amazing</button>
+        </div>
       </div>
       <div class="input-group"><label>Notes</label><textarea class="input" id="hist-notes" rows="2" placeholder="Optional"></textarea></div>
       <button class="btn btn-primary" id="btn-hist-save">Save</button>
@@ -429,15 +434,15 @@ const Screens = (() => {
     </div>`;
     document.body.appendChild(overlay);
 
-    let rating = 3;
+    let rating = 'good';
     overlay.querySelectorAll('.rating-btn').forEach(btn => {
       btn.onclick = () => {
         overlay.querySelectorAll('.rating-btn').forEach(b=>b.classList.remove('active'));
         btn.classList.add('active');
-        rating = parseInt(btn.dataset.rating);
+        rating = btn.dataset.rating;
       };
     });
-    overlay.querySelector('[data-rating="3"]').classList.add('active');
+    overlay.querySelector('[data-rating="good"]').classList.add('active');
 
     overlay.querySelector('#btn-hist-cancel').onclick = () => overlay.remove();
     overlay.querySelector('#btn-hist-save').onclick = () => {
@@ -490,7 +495,7 @@ const Screens = (() => {
       <div class="modal-title">${History.formatDate(s.date)}</div>
       <div class="card" style="margin-bottom:14px">
         <div style="display:flex;justify-content:space-between;margin-bottom:8px">
-          <span>Rating</span><span class="text-accent">${s.rating||'—'}/5 (${History.ratingLabel(s.rating)})</span>
+          <span>Rating</span><span class="text-accent">${History.ratingLabel(s.rating)}</span>
         </div>
         <div style="display:flex;justify-content:space-between">
           <span>Goal Duration</span><span style="font-family:var(--font-mono)">${fmtDur(goalDur)}</span>

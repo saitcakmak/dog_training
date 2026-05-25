@@ -58,7 +58,7 @@ const Settings = (() => {
 
   /**
    * Calculate suggested goal duration based on last session.
-   * Rating 5 → +10%, 4 → +5%, 3 → same, 2 → −10%, 1 → −25%
+   * Rating 'amazing' / 5 → +10%, 'good' / 4 / 3 → +5%, 'too_hard' / 2 / 1 → −10%
    */
   function getSuggestedGoalDuration() {
     const s = load();
@@ -67,7 +67,17 @@ const Settings = (() => {
 
     if (rating === null || rating === undefined) return last;
 
-    const multipliers = { 5: 1.10, 4: 1.05, 3: 1.0, 2: 0.90, 1: 0.75 };
+    const multipliers = {
+      'amazing': 1.10,
+      'good': 1.05,
+      'too_hard': 0.90,
+      // Fallback for legacy numeric ratings
+      5: 1.10,
+      4: 1.05,
+      3: 1.0,
+      2: 0.90,
+      1: 0.75
+    };
     const mult = multipliers[rating] || 1.0;
     const suggested = Math.round(last * mult);
     return Math.max(5, suggested); // minimum 5 seconds

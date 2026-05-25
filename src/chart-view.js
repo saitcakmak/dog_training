@@ -55,7 +55,8 @@ const ChartView = (() => {
             callbacks: {
               label: (item) => {
                 const d = data[item.dataIndex];
-                return `${_fmtDur(d.duration)} • Rating: ${d.rating || '—'}/5`;
+                const rLabel = History.ratingLabel(d.rating);
+                return `${_fmtDur(d.duration)} • Rating: ${rLabel}`;
               },
             },
           },
@@ -73,9 +74,9 @@ const ChartView = (() => {
   }
 
   function _ratingColor(r) {
-    if (r >= 4) return '#4ade80';
-    if (r === 3) return '#fbbf24';
-    if (r >= 1) return '#f87171';
+    if (r === 'amazing' || r >= 4) return '#4ade80';
+    if (r === 'good' || r === 3) return '#fbbf24';
+    if (r === 'too_hard' || r >= 1) return '#f87171';
     return '#6c63ff';
   }
 

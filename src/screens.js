@@ -126,8 +126,10 @@ const Screens = (() => {
     const circumference = 2 * Math.PI * 108;
 
     $('screen-timer').innerHTML = `
-      <div class="timer-step-label">${step.type === 'goal' ? '🎯 Goal Step' : `Warm-up ${stepIdx+1} of ${plan.length-1}`}</div>
-      <div class="timer-step-duration">Target: ${fmtDur(step.durationSec)}</div>
+      <div class="timer-header text-center mb-8">
+        <div class="timer-step-label">${step.type === 'goal' ? '🎯 Goal Step' : `Warm-up ${stepIdx+1} of ${plan.length-1}`}</div>
+        <div class="timer-step-duration">Target: ${fmtDur(step.durationSec)}</div>
+      </div>
       <div class="timer-display">
         <div class="timer-ring">
           <svg viewBox="0 0 240 240">

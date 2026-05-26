@@ -173,9 +173,12 @@ const Session = (() => {
   }
 
   function _generateId() {
-    const today = new Date().toISOString().split('T')[0];
-    const seq = Math.floor(Math.random() * 1000);
-    return `${today}_${seq}`;
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      return crypto.randomUUID();
+    }
+    // High-entropy fallback
+    const rand = Math.random().toString(36).substring(2, 9);
+    return `${new Date().toISOString().split('T')[0]}_${Date.now()}_${rand}`;
   }
 
   return {

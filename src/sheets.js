@@ -5,6 +5,7 @@
 const Sheets = (() => {
   const SESSIONS_KEY = 'sa_trainer_sessions';
   const SYNC_QUEUE_KEY = 'sa_trainer_sync_queue';
+  const DELETED_REGISTRY_KEY = 'sa_trainer_deleted_sessions';
 
   // --- Local Storage ---
 
@@ -15,6 +16,42 @@ const Sheets = (() => {
     } catch (e) {
       console.warn('Failed to load sessions:', e);
       return [];
+    }
+  }
+
+  function _getDeletedRegistry() {
+    try {
+      const stored = localStorage.getItem(DELETED_REGISTRY_KEY);
+      return stored ? JSON.parse(stored) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function _addToDeletedRegistry(sessionId) {
+    try {
+      const registry = _getDeletedRegistry();
+      if (!registry.includes(sessionId)) {
+        registry.push(sessionId);
+        localStorage.setItem(DELETED_REGISTRY_KEY, JSON.stringify(registry));
+      }
+    } catch (e) {
+      console.warn('Failed to update deletion registry:', e);
+    }
+  }
+
+  function _addToSyncQueue(sessionData) {
+    try {
+      const queue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+      const idx = queue.findIndex(s => s.sessionId === sessionData.sessionId);
+      if (idx !== -1) {
+        queue[idx] = sessionData; // Update existing queued change
+      } else {
+        queue.push(sessionData); // Add new change
+      }
+      localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(queue));
+    } catch (e) {
+      console.warn('Sync queue failed:', e);
     }
   }
 
@@ -37,15 +74,33 @@ const Sheets = (() => {
     const sessions = getAllSessions();
     const idx = sessions.findIndex(s => s.sessionId === sessionId);
     if (idx !== -1) {
-      sessions[idx] = { ...sessions[idx], ...updatedData };
+      const updatedSession = { ...sessions[idx], ...updatedData };
+      sessions[idx] = updatedSession;
       localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
+
+      // Queue the update for sheets sync
+      _addToSyncQueue(updatedSession);
     }
   }
 
   function deleteSessionLocal(sessionId) {
+    // 1. Remove from local sessions list
     let sessions = getAllSessions();
     sessions = sessions.filter(s => s.sessionId !== sessionId);
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
+
+    // 2. Remove from local sync queue
+    try {
+      let queue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+      queue = queue.filter(s => s.sessionId !== sessionId);
+      localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(queue));
+    } catch (e) {}
+
+    // 3. Register deletion locally
+    _addToDeletedRegistry(sessionId);
+
+    // 4. Trigger push in background (fire-and-forget)
+    syncToSheets();
   }
 
   function addHistoricalSession(date, goalDurationSec, rating, notes) {
@@ -58,9 +113,18 @@ const Sheets = (() => {
     // Normalize to YYYY-MM-DD
     const normalizedDate = d.toISOString().split('T')[0];
 
+    // Generate cryptographically secure UUIDv4
+    let sessionId;
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      sessionId = crypto.randomUUID();
+    } else {
+      const rand = Math.random().toString(36).substring(2, 9);
+      sessionId = `${normalizedDate}_hist_${Date.now()}_${rand}`;
+    }
+
     const sessionData = {
       date: normalizedDate,
-      sessionId: `${normalizedDate}_hist_${Math.floor(Math.random() * 1000)}`,
+      sessionId: sessionId,
       rating: rating,
       sessionNotes: notes || '',
       warmupMode: null,
@@ -154,23 +218,15 @@ const Sheets = (() => {
 
   // --- Google Sheets Sync ---
 
-  function _addToSyncQueue(sessionData) {
-    try {
-      const queue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
-      queue.push(sessionData);
-      localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(queue));
-    } catch (e) {
-      console.warn('Sync queue failed:', e);
-    }
-  }
-
   async function syncToSheets() {
     const url = Settings.get('sheetsWebAppUrl');
     if (!url) return { success: false, error: 'No Google Sheets URL configured' };
 
     try {
       const queue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
-      if (queue.length === 0) {
+      const deletions = _getDeletedRegistry();
+
+      if (queue.length === 0 && deletions.length === 0) {
         return { success: true, message: 'Nothing to sync' };
       }
 
@@ -178,13 +234,26 @@ const Sheets = (() => {
       const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ action: 'saveSessions', sessions: queue }),
+        body: JSON.stringify({
+          action: 'syncData',
+          sessions: queue,
+          deletions: deletions
+        }),
       });
 
       if (response.ok) {
-        localStorage.setItem(SYNC_QUEUE_KEY, '[]');
-        Settings.set('lastSyncTime', new Date().toISOString());
-        return { success: true, message: `Synced ${queue.length} session(s)` };
+        const result = await response.json();
+        if (result && result.success) {
+          localStorage.setItem(SYNC_QUEUE_KEY, '[]');
+          localStorage.setItem(DELETED_REGISTRY_KEY, '[]');
+          Settings.set('lastSyncTime', new Date().toISOString());
+          return {
+            success: true,
+            message: `Synced: upserted ${result.saved || 0}, deleted ${result.deleted || 0}`
+          };
+        } else {
+          return { success: false, error: 'Sync failed: ' + (result?.error || 'Unknown server error') };
+        }
       } else {
         return { success: false, error: 'Sync failed: ' + response.statusText };
       }
@@ -198,26 +267,89 @@ const Sheets = (() => {
     if (!url) return { success: false, error: 'No Google Sheets URL configured' };
 
     try {
-      // Handle URL parameter concatenation correctly
       const sep = url.includes('?') ? '&' : '?';
       const fetchUrl = `${url}${sep}action=getSessions&_=${Date.now()}`; // cache-buster
 
       const response = await fetch(fetchUrl);
-      if (response.ok) {
-        const data = await response.json();
-        if (data && data.sessions) {
-          localStorage.setItem(SESSIONS_KEY, JSON.stringify(data.sessions));
-          Settings.set('lastSyncTime', new Date().toISOString());
-          return { success: true, message: `Loaded ${data.sessions.length} session(s)` };
-        } else if (data && data.error) {
-          return { success: false, error: 'Server error: ' + data.error };
-        }
-      } else {
+      if (!response.ok) {
         const text = await response.text();
         console.error('Fetch failed response:', text);
         return { success: false, error: `Fetch failed (${response.status})` };
       }
-      return { success: false, error: 'Fetch failed: Invalid response' };
+
+      const data = await response.json();
+      if (!data || !data.sessions) {
+        return { success: false, error: data?.error || 'Invalid server response' };
+      }
+
+      const serverSessions = data.sessions;
+      const localSessions = getAllSessions();
+      const syncQueue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+      const deletedRegistry = _getDeletedRegistry();
+
+      // Maps for quick key-based lookups
+      const syncQueueMap = {};
+      syncQueue.forEach(s => { syncQueueMap[s.sessionId] = s; });
+
+      const deletedMap = {};
+      deletedRegistry.forEach(id => { deletedMap[id] = true; });
+
+      const mergedSessionsMap = {};
+
+      // 1. Process server sessions (merge server changes)
+      serverSessions.forEach(serverSession => {
+        const sid = serverSession.sessionId;
+
+        // Skip if deleted locally and waiting to push deletion
+        if (deletedMap[sid]) return;
+
+        // Ensure steps array exists (fallback reconstruction)
+        if (!serverSession.steps || serverSession.steps.length === 0) {
+          serverSession.steps = [{
+            stepNumber: 1,
+            stepType: 'goal',
+            plannedDurationSec: serverSession.goal_planned_duration_sec || 30,
+            actualDurationSec: serverSession.goal_actual_duration_sec || 30,
+            notes: ''
+          }];
+        }
+
+        // Local unsynced changes act as a lock; protect them from being overwritten
+        if (syncQueueMap[sid]) {
+          mergedSessionsMap[sid] = syncQueueMap[sid];
+        } else {
+          mergedSessionsMap[sid] = serverSession;
+        }
+      });
+
+      // 2. Process local sessions (retain offline local-only additions)
+      localSessions.forEach(localSession => {
+        const sid = localSession.sessionId;
+
+        // If already resolved, skip
+        if (mergedSessionsMap[sid]) return;
+
+        // If it's unsynced (in queue), retain it.
+        // If it's NOT in the queue AND not in the server list, it was deleted on the server, so we delete it locally too.
+        if (syncQueueMap[sid]) {
+          mergedSessionsMap[sid] = localSession;
+        }
+      });
+
+      // Convert merged map back to array
+      const finalSessions = Object.values(mergedSessionsMap);
+
+      // Sort date descending, sessionId descending
+      finalSessions.sort((a, b) => {
+        const dateCmp = b.date.localeCompare(a.date);
+        if (dateCmp !== 0) return dateCmp;
+        return b.sessionId.localeCompare(a.sessionId);
+      });
+
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(finalSessions));
+      Settings.set('lastSyncTime', new Date().toISOString());
+
+      return { success: true, message: `Loaded & merged ${finalSessions.length} session(s)` };
     } catch (e) {
       console.error('Fetch error:', e);
       return { success: false, error: 'Fetch failed: ' + e.message };

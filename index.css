@@ -483,34 +483,56 @@ textarea { resize: vertical; min-height: 80px; }
 }
 
 .rating-btn {
-  width: 52px;
-  height: 52px;
+  flex: 1;
+  padding: 14px 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--bg-card);
   border: 2px solid var(--border);
   border-radius: var(--radius);
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;
   transition: all 0.2s;
+  text-align: center;
+}
+
+.rating-btn:active {
+  transform: scale(0.96);
 }
 
 .rating-btn.active {
   border-color: var(--accent);
-  color: var(--accent);
-  background: rgba(108, 99, 255, 0.1);
-  box-shadow: 0 0 12px var(--accent-glow);
+  color: white;
+  background: linear-gradient(135deg, var(--accent), #8b5cf6);
+  box-shadow: 0 4px 15px var(--accent-glow);
+}
+
+.rating-btn[data-rating="too_hard"].active {
+  border-color: var(--red);
+  color: white;
+  background: linear-gradient(135deg, var(--red), #f43f5e);
+  box-shadow: 0 4px 15px rgba(248, 113, 113, 0.4);
+}
+
+.rating-btn[data-rating="good"].active {
+  border-color: var(--yellow);
+  color: #1e1e35;
+  background: linear-gradient(135deg, var(--yellow), #f59e0b);
+  box-shadow: 0 4px 15px rgba(251, 191, 36, 0.4);
+}
+
+.rating-btn[data-rating="amazing"].active {
+  border-color: var(--green);
+  color: white;
+  background: linear-gradient(135deg, var(--green), #10b981);
+  box-shadow: 0 4px 15px rgba(74, 222, 128, 0.4);
 }
 
 .rating-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--text-muted);
-  padding: 0 4px;
+  display: none !important;
 }
 
 /* --- History Item --- */

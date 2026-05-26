@@ -38,11 +38,47 @@
 - [x] Fixed rating not updating on dashboard (read from Settings, update on historical add)
 - [x] Warm-ups now short fixed durations (1-30s), independent of goal duration
 
-## Phase 6: Deployment & Polish ⏳
+## Phase 6: Deployment & Polish ✅
 - [x] Generated and copied PWA icons (192x192 + 512x512)
 - [x] Commit latest changes and push to GitHub
 - [x] Deploy to Vercel: [https://dog-training-xi.vercel.app](https://dog-training-xi.vercel.app)
-- [ ] Set up Google Sheet + Apps Script backend
-- [ ] Paste Web App URL into app Settings
+- [x] Implement robust, conflict-free multi-device synchronization
+- [x] Add detailed multi-device setup instructions in documentation
+- [ ] Paste Web App URL into app Settings on phone
 - [ ] Test on iPhone Safari → Add to Home Screen
 - [ ] Test offline behavior (service worker caching)
+
+---
+
+## 🔄 Google Sheets Sync Setup & Migration Guide
+
+To enable successful, conflict-free syncing across multiple devices, follow these steps to configure your Google Spreadsheet and Apps Script:
+
+### 1. Spreadsheet Setup
+1. Open your Google Spreadsheet.
+2. Check your tabs. Ensure you have a sheet tab named **"Sessions"**.
+3. **If you have existing data:** You can clear it or rename the tab to "Sessions_Backup" to start fresh.
+4. **Header Layout:** If you start with a blank tab, the Apps Script backend will automatically populate these headers for you upon your first sync. If you'd like to prepare it manually, paste these headers in row 1 (columns A through H):
+   `date` | `session_id` | `goal_planned_duration_sec` | `goal_actual_duration_sec` | `rating` | `session_notes` | `warmup_mode` | `warmup_count`
+
+### 2. Google Apps Script Setup
+1. In your Google Spreadsheet, click **Extensions** ➔ **Apps Script**.
+2. Clear any existing code in the editor, and paste the entire contents of [`apps-script/Code.gs`](file:///Users/saitcakmak/dog_training/apps-script/Code.gs).
+3. Click **Save** (disk icon).
+4. Click **Deploy** ➔ **New deployment**.
+5. Configure the deployment details:
+   - **Select type**: Web app (click the gear icon next to "Deploy")
+   - **Description**: Simplified Sync Schema
+   - **Execute as**: Me (*your-email@gmail.com*)
+   - **Who has access**: Anyone
+6. Click **Deploy**.
+7. Authorize access when prompted (click "Advanced" and "Go to SA Trainer Backend" to grant permissions to write to your own sheet).
+8. Copy the **Web App URL** provided under "URL" (e.g. `https://script.google.com/macros/s/.../exec`).
+
+### 3. Application Configuration
+1. Open the Separation Anxiety Trainer app on your device.
+2. Navigate to **Settings**.
+3. Paste the copied Web App URL into the **Apps Script Web App URL** input.
+4. Click **Push to Sheet** or **Pull from Sheet** to run your first synchronization.
+5. Repeat step 3 on your other devices (e.g., phone, tablet, laptop) using the exact same Web App URL to enjoy seamless, real-time shared history syncing!
+

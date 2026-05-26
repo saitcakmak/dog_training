@@ -364,12 +364,13 @@ textarea { resize: vertical; min-height: 80px; }
   font-size: 48px;
   font-weight: 700;
   letter-spacing: -1px;
+  white-space: nowrap;
   transition: color 0.3s ease;
 }
 
 .timer-overtime-label {
   position: absolute;
-  top: calc(50% + 36px);
+  top: calc(50% + 56px);
   left: 50%;
   transform: translateX(-50%);
   font-size: 13px;
@@ -484,14 +485,14 @@ textarea { resize: vertical; min-height: 80px; }
 
 .rating-btn {
   flex: 1;
-  padding: 14px 10px;
+  padding: 12px 4px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--bg-card);
   border: 2px solid var(--border);
   border-radius: var(--radius);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;

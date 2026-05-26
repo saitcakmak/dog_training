@@ -158,18 +158,27 @@ const Screens = (() => {
     _renderStepOverview();
 
     const onTick = (remaining, total, overtime, elapsed) => {
+      if (remaining === 0) {
+        $('btn-timer-finish').classList.remove('btn-primary');
+        $('btn-timer-finish').classList.add('btn-success');
+      } else {
+        $('btn-timer-finish').classList.add('btn-primary');
+        $('btn-timer-finish').classList.remove('btn-success');
+      }
+
       if (overtime > 0) {
         $('timer-text').textContent = '+' + fmtDur(overtime);
         $('timer-text').classList.add('text-accent');
         $('timer-overtime-label').classList.remove('hidden');
         $('timer-progress').setAttribute('stroke-dashoffset', 0); // Keep full
         $('timer-progress').classList.add('overtime-ring');
-        $('btn-timer-finish').classList.remove('btn-primary');
-        $('btn-timer-finish').classList.add('btn-success');
       } else {
         $('timer-text').textContent = fmtDur(remaining);
         const pct = (total - remaining) / total;
         $('timer-progress').setAttribute('stroke-dashoffset', circumference * (1 - pct));
+        $('timer-text').classList.remove('text-accent');
+        $('timer-overtime-label').classList.add('hidden');
+        $('timer-progress').classList.remove('overtime-ring');
       }
     };
 

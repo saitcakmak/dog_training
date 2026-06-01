@@ -147,9 +147,6 @@ const Screens = (() => {
         <button class="btn btn-secondary btn-sm hidden" id="btn-timer-resume">Resume</button>
         <button class="btn btn-primary btn-sm hidden" id="btn-timer-finish">Finish Step</button>
       </div>
-      <div class="hidden" id="timer-notes-area" style="margin-top:20px">
-        <textarea class="input" id="timer-step-notes" placeholder="Notes for this step (optional)" rows="2"></textarea>
-      </div>
       <div class="hidden" id="timer-next-area" style="margin-top:14px">
         <button class="btn btn-primary" id="btn-timer-next">${Session.isLastStep() ? 'Complete Session' : 'Next Step →'}</button>
       </div>
@@ -186,7 +183,6 @@ const Screens = (() => {
       Session.recordStepActual(step.durationSec);
       $('btn-timer-pause').classList.add('hidden');
       $('btn-timer-finish').classList.add('hidden');
-      $('timer-notes-area').classList.remove('hidden');
       $('timer-next-area').classList.remove('hidden');
       _renderStepOverview();
     };
@@ -221,7 +217,6 @@ const Screens = (() => {
         
         $('btn-timer-pause').classList.add('hidden');
         $('btn-timer-finish').classList.add('hidden');
-        $('timer-notes-area').classList.remove('hidden');
         $('timer-next-area').classList.remove('hidden');
         _renderStepOverview();
       } else {
@@ -236,8 +231,6 @@ const Screens = (() => {
 
 
     $('btn-timer-next').onclick = () => {
-      const notes = $('timer-step-notes')?.value || '';
-      Session.setStepNotes(stepIdx, notes);
       _finishStep();
     };
   }

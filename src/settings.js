@@ -56,14 +56,28 @@ const Settings = (() => {
     save(s);
   }
 
-  /**
-   * Calculate suggested goal duration based on last session.
-   * Rating 'amazing' / 5 → +10%, 'good' / 4 / 3 → +5%, 'too_hard' / 2 / 1 → −10%
-   */
   function getSuggestedGoalDuration() {
     const s = load();
-    const last = s.lastGoalDurationSec || DEFAULTS.lastGoalDurationSec;
-    const rating = s.lastRating;
+    let last = s.lastGoalDurationSec || DEFAULTS.lastGoalDurationSec;
+    let rating = s.lastRating;
+
+    if (typeof Sheets !== 'undefined') {
+      const lastSession = Sheets.getLastSession();
+      if (lastSession) {
+        const goalStep = lastSession.steps?.find(st => st.stepType === 'goal');
+        if (goalStep) {
+          const actualDur = goalStep.actualDurationSec;
+          if (actualDur !== undefined && actualDur !== null) {
+            last = actualDur;
+          } else if (goalStep.plannedDurationSec !== undefined && goalStep.plannedDurationSec !== null) {
+            last = goalStep.plannedDurationSec;
+          }
+        }
+        if (lastSession.rating !== undefined && lastSession.rating !== null) {
+          rating = lastSession.rating;
+        }
+      }
+    }
 
     if (rating === null || rating === undefined) return last;
 

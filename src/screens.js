@@ -8,7 +8,7 @@ const Screens = (() => {
     const count = Sheets.getSessionCount();
     const last = Sheets.getLastSession();
     const lastDate = last ? History.formatDate(last.date) : '—';
-    const lastRating = Settings.get('lastRating');
+    const lastRating = last ? last.rating : Settings.get('lastRating');
 
     $('screen-dashboard').innerHTML = `
       <h1 class="page-title">🐾 Separation Anxiety Trainer</h1>

@@ -214,7 +214,8 @@ const Sheets = (() => {
       const goalStep = s.steps?.find(st => st.stepType === 'goal');
       if (!goalStep) return;
       
-      const duration = goalStep.actualDurationSec || goalStep.plannedDurationSec;
+      // Actual duration, matching History (0s actual stays 0s, not planned)
+      const duration = goalStep.actualDurationSec ?? goalStep.plannedDurationSec;
       
       if (!dataByDate[s.date] || duration > dataByDate[s.date].duration) {
         dataByDate[s.date] = {

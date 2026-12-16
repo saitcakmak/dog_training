@@ -225,6 +225,14 @@ async function test(name, fn) {
     assert.strictEqual(run('Sheets.getLastSession().steps.length'), 2);
   });
 
+  await test('progress series uses actual duration, including 0s', () => {
+    const { run } = loadApp();
+    const s = mkSession('s-zero', '2026-12-16', 0, 'good');
+    s.steps[0].plannedDurationSec = 5;
+    run(`Sheets.saveSessionLocal(${JSON.stringify(s)})`);
+    assert.strictEqual(run('Sheets.getGoalDurationSeries()[0].duration'), 0);
+  });
+
   console.log(`\n${passed} tests passed`);
 })().catch(err => {
   console.error('FAIL:', err.message);

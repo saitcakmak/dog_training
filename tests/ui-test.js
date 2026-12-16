@@ -158,6 +158,10 @@ function check(name, cond, extra='') {
   await sleep(50);
   check('bad URL warns', $('sync-status').textContent.includes('does not look like'));
   check('URL saved on input', window.localStorage.getItem('sa_trainer_settings').includes('not-a-url'));
+  urlInput.value = '';
+  urlInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await sleep(50);
+  check('warning clears when URL cleared', !$('sync-status').textContent.includes('does not look like'));
 
   console.log(`\n${passed} UI checks passed`);
   const realErrors = errors.filter(e => !/canvas|getContext|serviceWorker|Could not load/i.test(e));

@@ -442,15 +442,19 @@ const Screens = (() => {
       </div>`;
 
     const urlInput = $('settings-sheets-url');
-    // Save as they type/paste so tapping Push immediately still uses it
-    urlInput.oninput = (e) => Settings.set('sheetsWebAppUrl', e.target.value.trim());
-    urlInput.onchange = (e) => {
+    // Save as they type/paste so tapping Push immediately still uses it;
+    // validate live so the warning appears and clears as they edit
+    const onUrlEdit = (e) => {
       const v = e.target.value.trim();
       Settings.set('sheetsWebAppUrl', v);
       if (v && !(v.startsWith('https://script.google.com/') && v.endsWith('/exec'))) {
         $('sync-status').textContent = 'Warning: that does not look like an Apps Script Web App URL (expected https://script.google.com/.../exec).';
+      } else if ($('sync-status').textContent.startsWith('Warning:')) {
+        $('sync-status').textContent = '';
       }
     };
+    urlInput.oninput = onUrlEdit;
+    urlInput.onchange = onUrlEdit;
     function refreshSyncMeta() {
       const t = Settings.get('lastSyncTime');
       $('last-sync-time').textContent = t ? new Date(t).toLocaleString() : 'Never';

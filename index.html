@@ -17,11 +17,6 @@
   <!-- Theme -->
   <meta name="theme-color" content="#0f0f1a">
 
-  <!-- Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-
   <!-- Styles -->
   <link rel="stylesheet" href="index.css">
 
@@ -85,8 +80,9 @@
     </main>
   </div>
 
-  <!-- Chart.js CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <!-- Chart.js 4.4.7 (vendored, MIT — see vendor/LICENSE.chart.js.md).
+       Local so nothing external can block app startup or break offline use. -->
+  <script src="vendor/chart.umd.min.js"></script>
 
   <!-- App modules -->
   <script src="src/settings.js"></script>

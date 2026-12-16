@@ -11,7 +11,7 @@ backend via Apps Script; fully usable offline with localStorage only.
 ## Architecture
 - **Frontend**: Vanilla HTML/CSS/JS (no build tools)
 - **Backend**: Google Sheets + Apps Script proxy (optional, per-user)
-- **Charting**: Chart.js (CDN)
+- **Charting**: Chart.js 4.4.7, vendored in `vendor/` (no CDN)
 - **Hosting**: Vercel (any static host at a domain root)
 - **Offline**: Service worker + localStorage, sync queue for Sheets
 

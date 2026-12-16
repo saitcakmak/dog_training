@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sa-trainer-v3';
+const CACHE_NAME = 'sa-trainer-v4';
 const ASSETS = [
   '/',
   '/index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   '/src/app.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/vendor/chart.umd.min.js',
 ];
 
 // Install — cache app shell

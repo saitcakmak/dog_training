@@ -365,7 +365,7 @@ const Screens = (() => {
       <h1 class="page-title">Progress</h1>
       ${data.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">📈</div><div class="empty-state-text">Complete your first session to see progress!</div></div>' :
       `${chartAvailable ? '<div class="chart-container"><canvas id="progress-chart"></canvas></div>'
-        : '<div class="empty-state"><div class="empty-state-text">Chart unavailable offline — reconnect and reopen Progress.</div></div>'}
+        : '<div class="empty-state"><div class="empty-state-text">Chart unavailable.</div></div>'}
        <div class="stats-row">
          <div class="stat-card"><div class="stat-value">${sessionCount}</div><div class="stat-label">Sessions</div></div>
          <div class="stat-card"><div class="stat-value">${fmtDur(data[data.length-1].duration)}</div><div class="stat-label">Latest</div></div>

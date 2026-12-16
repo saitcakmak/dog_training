@@ -239,7 +239,8 @@ alert, so keep an eye on the screen near the target time).
 ## Deploying your own copy
 
 The app is a static site — vanilla HTML/CSS/JS, no build step, no
-dependencies to install (Chart.js loads from a CDN). Any static host works:
+dependencies to install, and no external requests at runtime (Chart.js is
+vendored in `vendor/`, fonts are system fonts). Any static host works:
 
 - **Vercel:** fork/clone this repo, import it at
   [vercel.com](https://vercel.com) → **New Project**, and deploy with the
@@ -263,6 +264,7 @@ index.css           Design system (dark mode, iOS-safe areas)
 manifest.json       PWA manifest (standalone install)
 sw.js               Service worker (offline caching, network-first)
 icons/              PWA icons (192px + 512px)
+vendor/             Chart.js 4.4.7 (vendored, MIT) + its license
 src/
   app.js            Router, nav, service worker registration, auto-pull
   screens.js        All screens & modals (dashboard, setup, timer, …)
@@ -280,10 +282,12 @@ docs/               Design plan and implementation notes
 ## Tests
 
 Core logic (warm-ups, suggestion math, sync queue/merge) has a dependency-free
-Node test suite:
+Node test suite, and there's a UI smoke test that serves the app locally and
+clicks through the main flows with external requests blocked:
 
 ```bash
 node tests/run-tests.js
+npm install --no-save jsdom && node tests/ui-test.js
 ```
 
 ## How sync works (for the curious)

@@ -7,7 +7,7 @@ const ChartView = (() => {
 
   function render(canvasId) {
     const canvas = document.getElementById(canvasId);
-    if (!canvas || typeof Chart === 'undefined') return; // CDN unreachable (offline)
+    if (!canvas || typeof Chart === 'undefined') return;
     const data = Sheets.getGoalDurationSeries();
     if (_chart) { _chart.destroy(); _chart = null; }
     if (data.length === 0) { canvas.style.display = 'none'; return; }
@@ -20,7 +20,8 @@ const ChartView = (() => {
     const durations = data.map(d => d.duration);
     const colors = data.map(d => _ratingColor(d.rating));
 
-    _chart = new Chart(canvas, {
+    try {
+      _chart = new Chart(canvas, {
       type: 'line',
       data: {
         labels,
@@ -70,7 +71,13 @@ const ChartView = (() => {
           },
         },
       },
-    });
+      });
+    } catch (e) {
+      // Chart failure must not break the rest of the Progress screen
+      console.warn('Chart render failed:', e);
+      canvas.style.display = 'none';
+      _chart = null;
+    }
   }
 
   function _ratingColor(r) {

@@ -419,7 +419,8 @@ const Screens = (() => {
           <br>Last sync: <span id="last-sync-time">${syncTime}</span>
           <br><span id="pending-sync">${Sheets.getPendingCount() > 0 ? `${Sheets.getPendingCount()} change(s) waiting to push` : 'All changes pushed'}</span>
         </div>
-        <div style="display:flex;gap:8px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-secondary btn-sm" id="btn-sync-validate">Validate</button>
           <button class="btn btn-secondary btn-sm" id="btn-sync-push">Push to Sheet</button>
           <button class="btn btn-secondary btn-sm" id="btn-sync-pull">Pull from Sheet</button>
         </div>
@@ -461,6 +462,32 @@ const Screens = (() => {
       const pending = Sheets.getPendingCount();
       $('pending-sync').textContent = pending > 0 ? `${pending} change(s) waiting to push` : 'All changes pushed';
     }
+    $('btn-sync-validate').onclick = async (e) => {
+      const v = urlInput.value.trim();
+      if (!v) {
+        $('sync-status').textContent = 'Enter your Apps Script Web App URL first, then tap Validate.';
+        return;
+      }
+      if (!(v.startsWith('https://script.google.com/') && v.endsWith('/exec'))) {
+        $('sync-status').textContent = 'Warning: that does not look like an Apps Script Web App URL (expected https://script.google.com/.../exec).';
+        return;
+      }
+      e.currentTarget.disabled = true;
+      $('sync-status').textContent = 'Validating: pushing queued changes, then pulling from sheet...';
+      const r = await Sheets.syncNow();
+      e.currentTarget.disabled = false;
+      if (r.push.success && r.pull.success) {
+        $('sync-status').textContent = `✓ Connection works. Push: ${r.push.message}. Pull: ${r.pull.message}.`;
+      } else {
+        const parts = [];
+        if (!r.push.success) parts.push(`Push failed: ${r.push.error}`);
+        if (!r.pull.success) parts.push(`Pull failed: ${r.pull.error}`);
+        if (r.push.success) parts.push(`Push: ${r.push.message}`);
+        if (r.pull.success) parts.push(`Pull: ${r.pull.message}`);
+        $('sync-status').textContent = '✗ ' + parts.join(' ');
+      }
+      refreshSyncMeta();
+    };
     $('btn-sync-push').onclick = async () => {
       $('sync-status').textContent = 'Syncing...';
       const r = await Sheets.syncToSheets();

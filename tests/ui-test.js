@@ -162,6 +162,17 @@ function check(name, cond, extra='') {
   urlInput.dispatchEvent(new window.Event('input', { bubbles: true }));
   await sleep(50);
   check('warning clears when URL cleared', !$('sync-status').textContent.includes('does not look like'));
+  check('validate button present', !!$('btn-sync-validate'));
+  $('btn-sync-validate').click();
+  await sleep(50);
+  check('validate with empty URL prompts for URL', $('sync-status').textContent.includes('Enter your Apps Script'));
+  urlInput.value = 'not-a-url';
+  urlInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+  $('btn-sync-validate').click();
+  await sleep(50);
+  check('validate with bad URL warns without syncing', $('sync-status').textContent.includes('does not look like'));
+  urlInput.value = '';
+  urlInput.dispatchEvent(new window.Event('input', { bubbles: true }));
 
   console.log(`\n${passed} UI checks passed`);
   const realErrors = errors.filter(e => !/canvas|getContext|serviceWorker|Could not load/i.test(e));

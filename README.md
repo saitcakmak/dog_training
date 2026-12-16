@@ -98,8 +98,9 @@ credential.)
 1. Open the Separation Anxiety Trainer app → **Settings** (bottom-right).
 2. Paste the Web App URL into **Apps Script Web App URL**.
 3. The URL saves as you paste/type it. Double-check it ends in **/exec**.
-4. Tap **Pull from Sheet**. You should see "Loaded & merged 0 session(s)".
-   That confirms the connection works.
+4. Tap **Validate**. It pushes any queued changes, then pulls from the
+   sheet. You should see "✓ Connection works. Push: Nothing to sync. Pull:
+   Loaded & merged 0 session(s)." That confirms both directions work.
 5. Do a real session (Part 3) and save it, then check your spreadsheet: a row
    should appear in the **Sessions** tab. (Saving a session pushes to the
    sheet automatically.)
@@ -108,7 +109,8 @@ credential.)
 Repeat Step 4 on each phone/tablet/computer with the **same** Web App URL.
 The app automatically pulls the latest history when you open it or bring it
 back to the foreground, and pushes when you save or delete a session. You can
-also sync manually any time in **Settings → Push to Sheet / Pull from Sheet**.
+also sync manually any time in **Settings → Push to Sheet / Pull from
+Sheet**, or tap **Validate** there to test the connection with a push+pull.
 Note: preferences like Vibration and Wake Lock are per-device and don't sync.
 
 ### What is (and isn't) stored in the sheet
@@ -210,8 +212,8 @@ alert, so keep an eye on the screen near the target time).
 ## Part 5 — Troubleshooting
 
 - **"Nothing to sync" when I tap Push** — that's normal, not an error: it
-  means everything is already synced. To test the connection, use
-  **Pull from Sheet** instead.
+  means everything is already synced. To test the connection, tap
+  **Validate** instead (it does a push and a pull and reports both).
 - **Pull/Push fails ("Fetch failed" / "Sync failed")** — check, in order:
   1. The URL in Settings ends in **/exec** and has no spaces or line breaks.
      Re-paste it — it saves as you type.

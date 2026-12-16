@@ -22,6 +22,39 @@ const Sheets = (() => {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }
 
+  /**
+   * Best-known creation timestamp (ms) for a session, or null for legacy
+   * sessions that predate time-ordered IDs. Sources, in order: the local
+   * createdAt field, then the timestamp embedded in a UUIDv7 sessionId
+   * (which survives sync through the sheet, unlike createdAt).
+   */
+  function _sessionTimestamp(session) {
+    if (session.createdAt) {
+      const t = Date.parse(session.createdAt);
+      if (!isNaN(t)) return t;
+    }
+    const m = /^([0-9a-f]{8})-([0-9a-f]{4})-7[0-9a-f]{3}-/i.exec(session.sessionId || '');
+    if (m) return parseInt(m[1] + m[2], 16);
+    return null;
+  }
+
+  /**
+   * Newest first: by date, then by creation timestamp within the day.
+   * Legacy sessions without a timestamp sort after timestamped ones on the
+   * same day, then by sessionId for a stable order. This keeps old data
+   * readable while new same-day sessions order chronologically.
+   */
+  function _compareSessionsDesc(a, b) {
+    const dateCmp = String(b.date).localeCompare(String(a.date));
+    if (dateCmp !== 0) return dateCmp;
+    const ta = _sessionTimestamp(a);
+    const tb = _sessionTimestamp(b);
+    if (ta !== null && tb !== null && ta !== tb) return tb - ta;
+    if (ta !== null && tb === null) return -1;
+    if (ta === null && tb !== null) return 1;
+    return String(b.sessionId).localeCompare(String(a.sessionId));
+  }
+
   // --- Local Storage ---
 
   function getAllSessions() {
@@ -77,12 +110,7 @@ const Sheets = (() => {
     const existingIdx = sessions.findIndex(s => s.sessionId === sessionData.sessionId);
     if (existingIdx !== -1) sessions.splice(existingIdx, 1);
     sessions.push(sessionData);
-    // Sort by date descending, then by sessionId descending (newest first on same date)
-    sessions.sort((a, b) => {
-      const dateCmp = b.date.localeCompare(a.date);
-      if (dateCmp !== 0) return dateCmp;
-      return b.sessionId.localeCompare(a.sessionId);
-    });
+    sessions.sort(_compareSessionsDesc);
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
 
     // Add to sync queue
@@ -140,17 +168,16 @@ const Sheets = (() => {
     }
     const normalizedDate = date;
 
-    // Generate cryptographically secure UUIDv4
-    let sessionId;
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-      sessionId = crypto.randomUUID();
-    } else {
-      const rand = Math.random().toString(36).substring(2, 9);
-      sessionId = `${normalizedDate}_hist_${Date.now()}_${rand}`;
-    }
+    // Time-ordered ID (UUIDv7). For backfilled sessions the timestamp is
+    // when it was entered, so same-day backfills order by entry order —
+    // enter oldest first.
+    const sessionId = (typeof Session !== 'undefined' && Session.generateId)
+      ? Session.generateId()
+      : `${Date.now().toString(36).padStart(9, '0')}-${Math.random().toString(36).substring(2, 10)}`;
 
     const sessionData = {
       date: normalizedDate,
+      createdAt: new Date().toISOString(),
       sessionId: sessionId,
       rating: rating,
       sessionNotes: notes || '',
@@ -361,6 +388,19 @@ const Sheets = (() => {
         if (syncQueueMap[sid]) {
           mergedSessionsMap[sid] = syncQueueMap[sid];
         } else {
+          // The sheet only stores the goal step and no createdAt. Preserve
+          // richer local detail for the same session instead of discarding
+          // warm-up steps / creation time on every pull.
+          const local = localSessions.find(s => s.sessionId === sid);
+          if (local) {
+            if (!serverSession.createdAt && local.createdAt) {
+              serverSession.createdAt = local.createdAt;
+            }
+            if (local.steps && serverSession.steps &&
+                local.steps.length > serverSession.steps.length) {
+              serverSession.steps = local.steps;
+            }
+          }
           mergedSessionsMap[sid] = serverSession;
         }
       });
@@ -382,12 +422,7 @@ const Sheets = (() => {
       // Convert merged map back to array
       const finalSessions = Object.values(mergedSessionsMap);
 
-      // Sort date descending, sessionId descending
-      finalSessions.sort((a, b) => {
-        const dateCmp = b.date.localeCompare(a.date);
-        if (dateCmp !== 0) return dateCmp;
-        return b.sessionId.localeCompare(a.sessionId);
-      });
+      finalSessions.sort(_compareSessionsDesc);
 
       localStorage.setItem(SESSIONS_KEY, JSON.stringify(finalSessions));
       Settings.set('lastSyncTime', new Date().toISOString());

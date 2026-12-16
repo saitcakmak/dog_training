@@ -194,7 +194,9 @@ alert, so keep an eye on the screen near the target time).
   duration, steps, and notes — or to **Delete Session** (tap twice to
   confirm; deletions sync to the sheet automatically).
 - **+ Add Past Session** (Home or History): log a session done without the
-  app — date, goal duration (minutes + seconds), rating, notes.
+  app — date, goal duration (minutes + seconds), rating, notes. If you're
+  backfilling several sessions from the same day, enter them oldest first so
+  their order (and the next-goal suggestion) comes out right.
   Past sessions sync to your sheet automatically, like regular sessions.
 
 ---

@@ -165,6 +165,58 @@ async function test(name, fn) {
     assert.strictEqual(run('Sheets.getPendingCount()'), 0);
   });
 
+  const v7Id = ms => {
+    const hex = ms.toString(16).padStart(12, '0');
+    return `${hex.slice(0, 8)}-${hex.slice(8)}-7000-8000-000000000000`;
+  };
+
+  await test('generateId produces time-ordered UUIDv7', async () => {
+    const { run } = loadApp();
+    const a = run('Session.generateId()');
+    await new Promise(r => setTimeout(r, 5));
+    const b = run('Session.generateId()');
+    assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.ok(b > a, 'later ID must sort after earlier ID');
+  });
+
+  await test('same-day sessions order chronologically; suggestion uses latest', () => {
+    const { run } = loadApp();
+    const morning = { ...mkSession(v7Id(Date.parse('2026-12-16T14:00:00Z')), '2026-12-16', 60, 'amazing') };
+    const evening = { ...mkSession(v7Id(Date.parse('2026-12-16T23:00:00Z')), '2026-12-16', 30, 'too_hard') };
+    run(`Sheets.saveSessionLocal(${JSON.stringify(morning)})`);
+    run(`Sheets.saveSessionLocal(${JSON.stringify(evening)})`);
+    assert.strictEqual(run('Sheets.getLastSession().steps[0].actualDurationSec'), 30);
+    assert.strictEqual(run('Settings.getSuggestedGoalDuration()'), 27); // 30 * 0.9
+  });
+
+  await test('legacy UUIDv4 sessions still load and sort after timestamped same-day ones', () => {
+    const { run } = loadApp();
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession('aaaaaaaa-0000-4000-8000-000000000000', '2026-12-16', 60, 'amazing'))})`);
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession(v7Id(Date.parse('2026-12-16T23:00:00Z')), '2026-12-16', 30, 'too_hard'))})`);
+    assert.strictEqual(run('Sheets.getSessionCount()'), 2);
+    assert.strictEqual(run('Sheets.getLastSession().steps[0].actualDurationSec'), 30);
+  });
+
+  await test('pull preserves local createdAt and warm-up steps', async () => {
+    const local = mkSession(v7Id(Date.parse('2026-12-16T23:00:00Z')), '2026-12-16', 30, 'good');
+    local.createdAt = '2026-12-16T23:00:00.000Z';
+    local.steps = [
+      { stepNumber: 1, stepType: 'warmup', plannedDurationSec: 5, actualDurationSec: 5, notes: '' },
+      { stepNumber: 2, stepType: 'goal', plannedDurationSec: 30, actualDurationSec: 30, notes: '' },
+    ];
+    // Server version: goal step only, no createdAt (what the sheet stores)
+    const server = [mkSession(local.sessionId, '2026-12-16', 30, 'good')];
+    const fetchStub = async () => ({ ok: true, json: async () => ({ sessions: server }) });
+    const { run } = loadApp(fetchStub);
+    run("Settings.set('sheetsWebAppUrl', 'https://script.google.com/x/exec')");
+    run(`Sheets.saveSessionLocal(${JSON.stringify(local)})`);
+    run("localStorage.setItem('sa_trainer_sync_queue', '[]')"); // already synced
+    const result = await run('Sheets.fetchFromSheets()');
+    assert.strictEqual(result.success, true);
+    assert.strictEqual(run('Sheets.getLastSession().createdAt'), '2026-12-16T23:00:00.000Z');
+    assert.strictEqual(run('Sheets.getLastSession().steps.length'), 2);
+  });
+
   console.log(`\n${passed} tests passed`);
 })().catch(err => {
   console.error('FAIL:', err.message);

@@ -15,8 +15,9 @@
 - Node test suite for core logic: `node tests/run-tests.js`
 
 ## Known limitations (deliberate or pending decisions)
-- Sessions store a date only, no timestamp — same-day ordering (and thus
-  which session drives the suggestion) is not chronological
+- Same-day ordering relies on time-ordered session IDs (UUIDv7); sessions
+  recorded before that change have random IDs, so their same-day order is
+  approximate. Backfilled sessions order by entry order within a day.
 - Warm-ups are goal-independent and can exceed a very short goal
 - No abort/persistence for an in-progress session
 - No audio alert (vibration only, unsupported on iPhone web)

@@ -103,6 +103,9 @@ const Session = (() => {
   function startSession() {
     _currentStep = 0;
     _startTime = new Date();
+    // Regenerate the ID at actual start time: IDs are time-ordered
+    // (UUIDv7), so same-day sessions sort chronologically by ID.
+    _sessionId = _generateId();
   }
 
   function advanceStep() {
@@ -160,6 +163,7 @@ const Session = (() => {
     const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     return {
       date: today,
+      createdAt: (_startTime || now).toISOString(),
       sessionId: _sessionId,
       rating: _rating,
       sessionNotes: _sessionNotes,
@@ -175,13 +179,31 @@ const Session = (() => {
     };
   }
 
+  /**
+   * UUIDv7: a UUID whose first 48 bits are the creation timestamp in
+   * milliseconds, so IDs sort chronologically as plain strings. Same
+   * shape as the UUIDv4s used before and opaque to the sheet/Apps Script,
+   * which makes this backwards compatible with existing data and sync.
+   */
   function _generateId() {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-      return crypto.randomUUID();
+    const now = Date.now();
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      // 48-bit big-endian millisecond timestamp
+      let ts = now;
+      for (let i = 5; i >= 0; i--) {
+        bytes[i] = ts & 0xff;
+        ts = Math.floor(ts / 256);
+      }
+      bytes[6] = 0x70 | (bytes[6] & 0x0f); // version 7
+      bytes[8] = 0x80 | (bytes[8] & 0x3f); // variant 10xx
+      const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
-    // High-entropy fallback
-    const rand = Math.random().toString(36).substring(2, 9);
-    return `${new Date().toISOString().split('T')[0]}_${Date.now()}_${rand}`;
+    // Fallback: timestamp-prefixed, still string-sortable
+    const rand = Math.random().toString(36).substring(2, 10);
+    return `${now.toString(36).padStart(9, '0')}-${rand}`;
   }
 
   return {
@@ -206,5 +228,6 @@ const Session = (() => {
     getGoalDuration,
     getGoalActualDuration,
     exportSession,
+    generateId: _generateId,
   };
 })();

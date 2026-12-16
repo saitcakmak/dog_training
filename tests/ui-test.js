@@ -104,9 +104,11 @@ function check(name, cond, extra='') {
     await sleep(100);
   }
   check('complete screen renders', text().includes('Session Complete'));
+  check('save disabled until rated', $('btn-save-session').disabled === true);
 
   // Rate + XSS note + save
   doc.querySelector('[data-rating="amazing"]').click();
+  check('save enabled after rating', $('btn-save-session').disabled === false);
   $('complete-notes').value = '<img src=x onerror=window.__pwned=1> settled well';
   $('btn-save-session').click();
   await sleep(150);

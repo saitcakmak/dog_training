@@ -316,7 +316,8 @@ const Screens = (() => {
       <div class="input-group"><label>Session Notes</label>
         <textarea class="input" id="complete-notes" placeholder="How was your dog? Any observations..." rows="3"></textarea>
       </div>
-      <button class="btn btn-primary" id="btn-save-session">Save Session</button>
+      <button class="btn btn-primary" id="btn-save-session" disabled>Save Session</button>
+      <div id="save-rating-hint" style="font-size:12px;color:var(--text-muted);margin-top:8px;text-align:center">Pick a rating above to save — it drives the next goal suggestion.</div>
       <button class="btn btn-secondary" id="btn-complete-discard" style="margin-top:14px; color: var(--red); border-color: rgba(248, 113, 113, 0.3);">Discard Session</button>`;
 
     $('rating-group').querySelectorAll('.rating-btn').forEach(btn => {
@@ -324,11 +325,13 @@ const Screens = (() => {
         $('rating-group').querySelectorAll('.rating-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         Session.setRating(btn.dataset.rating);
+        $('btn-save-session').disabled = false;
+        $('save-rating-hint').classList.add('hidden');
       };
     });
 
     $('btn-save-session').onclick = (e) => {
-      if (e.currentTarget.disabled) return;
+      if (e.currentTarget.disabled || !Session.getRating()) return;
       e.currentTarget.disabled = true;
       Session.setSessionNotes($('complete-notes').value);
       const rating = Session.getRating();

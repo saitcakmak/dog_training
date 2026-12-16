@@ -152,6 +152,11 @@ body { padding-top: var(--safe-top); }
 }
 
 /* --- Buttons --- */
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

@@ -179,8 +179,10 @@ alert, so keep an eye on the screen near the target time).
 
 ### Session Complete
 - Check the **Steps Summary** (actual / planned for each step).
-- Rate **How did it go?** — **Too Hard / Good / Amazing**. Always pick one:
-  it drives the next session's suggested goal (table above).
+- Rate **How did it go?** — **Too Hard / Good / Amazing**. A rating is
+  required to save: it drives the next session's suggested goal (table
+  above). (Rating stays optional in **Add Past Session**, where you may not
+  remember how a backfilled session went.)
 - Add **Session Notes** — anything you observed (settled quickly, whined at
   2 minutes, etc.).
 - Tap **Save Session**. It's stored on the device immediately and pushed to

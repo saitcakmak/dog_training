@@ -55,6 +55,7 @@ const Screens = (() => {
           <button class="toggle-option ${s.warmupMode==='increasing'?'active':''}" data-mode="increasing">Increasing</button>
           <button class="toggle-option ${s.warmupMode==='randomized'?'active':''}" data-mode="randomized">Randomized</button>
         </div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:8px">Warm-ups scale with the goal (up to half of it, max 30s). Edit any step below to override.</div>
       </div>
       <div class="card">
         <div class="section-title">Goal Duration</div>

@@ -138,9 +138,13 @@ one you already did (see Part 4).
 ### Session Setup
 - **Warm-up Steps — Count:** 0–10 short departures before the goal (default 4).
 - **Warm-up mode:**
-  - *Increasing* — warm-ups grow gradually, roughly 1s up to ~30s.
-  - *Randomized* — warm-ups are random, 1–20s, in random order.
-  Warm-ups are always short (max ~30s) regardless of the goal duration.
+  - *Increasing* — warm-ups grow gradually toward the goal.
+  - *Randomized* — warm-ups are random durations in random order.
+  Either way warm-ups scale with the goal — between ~5% and ~50% of it, so
+  they're always easy wins below the goal — and never exceed 30s by default,
+  no matter how long the goal gets. For example a 10s goal gets ~1/2/3/4s
+  warm-ups, a 30s goal ~2/4/6/9s, and a 5-minute goal ~17/20/23/26s. You can
+  always tap **Edit** on any step in the plan preview to set it longer.
 - **Goal Duration:** the main absence. It starts at the suggested duration.
   Adjust with − / + (steps of 5s under a minute, 15s at a minute or more),
   or **type minutes:seconds to override it directly** — handy once goals get

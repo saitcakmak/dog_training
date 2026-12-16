@@ -42,12 +42,20 @@ async function test(name, fn) {
 }
 
 (async () => {
-  await test('warm-ups: increasing curve and randomized bounds', () => {
+  await test('warm-ups scale to goal, capped at 50% of goal and 30s by default', () => {
     const { run } = loadApp();
-    assert.deepStrictEqual([...run("Session.generateWarmups(30, 4, 'increasing')")], [2, 4, 8, 15]);
-    for (let i = 0; i < 100; i++) {
-      for (const w of run("Session.generateWarmups(30, 6, 'randomized')")) {
-        assert.ok(w >= 1 && w <= 20, `randomized warm-up ${w} out of 1..20`);
+    assert.deepStrictEqual([...run("Session.generateWarmups(10, 4, 'increasing')")], [1, 2, 3, 4]);
+    assert.deepStrictEqual([...run("Session.generateWarmups(30, 4, 'increasing')")], [2, 4, 6, 9]);
+    assert.deepStrictEqual([...run("Session.generateWarmups(300, 4, 'increasing')")], [17, 20, 23, 26]);
+    // Long goal: still capped at 30s, still a ramp (not all 30s)
+    const long = [...run("Session.generateWarmups(1800, 4, 'increasing')")];
+    assert.ok(Math.max(...long) <= 30 && long[0] < long[3], `long-goal warm-ups ${long}`);
+    // Short goal: no warm-up exceeds half the goal (rounded up)
+    for (const goal of [5, 10, 30]) {
+      for (let i = 0; i < 100; i++) {
+        for (const w of run(`Session.generateWarmups(${goal}, 6, 'randomized')`)) {
+          assert.ok(w >= 1 && w <= Math.ceil(goal / 2), `goal ${goal}: warm-up ${w} too long`);
+        }
       }
     }
     assert.deepStrictEqual([...run("Session.generateWarmups(30, 0, 'increasing')")], []);

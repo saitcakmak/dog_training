@@ -11,7 +11,10 @@ const Session = (() => {
   let _startTime = null;
 
   /**
-   * Generate warm-up durations.
+   * Generate warm-up durations, scaled to the goal: warm-ups stay easy
+   * wins between ~5% and ~50% of the goal duration, and never exceed
+   * 30s by default no matter how long the goal gets. (Individual steps
+   * can always be edited longer in the plan preview.)
    * @param {number} goalDuration - Goal step duration in seconds
    * @param {number} count - Number of warm-up steps
    * @param {string} mode - 'increasing' or 'randomized'
@@ -21,21 +24,21 @@ const Session = (() => {
     if (count <= 0) return [];
 
     const warmups = [];
-    const MAX_WARMUP = 30; // Never exceed 30 seconds
+    const cap = 30;
+    const ceiling = Math.max(1, Math.min(cap, goalDuration / 2));
+    const floor = Math.min(ceiling / 2, Math.max(1, goalDuration * 0.05));
+    const clamp = dur => Math.max(1, Math.min(Math.ceil(ceiling), Math.round(dur)));
 
     if (mode === 'increasing') {
-      // Fixed exponential curve from 1s up to 30s, independent of goal
-      const start = 1;
-      const end = MAX_WARMUP;
+      // Exponential curve from floor toward ceiling
       for (let i = 1; i <= count; i++) {
-        const t = i / (count + 1); // +1 so we don't hit the cap exactly
-        const dur = Math.round(start * Math.pow(end / start, t));
-        warmups.push(Math.max(1, Math.min(MAX_WARMUP, dur)));
+        const t = i / (count + 1); // +1 so we don't hit the ceiling exactly
+        warmups.push(clamp(floor * Math.pow(ceiling / floor, t)));
       }
     } else {
-      // Randomized: short random durations between 1-20s
+      // Randomized: uniform between floor and ceiling, shuffled below
       for (let i = 0; i < count; i++) {
-        warmups.push(Math.max(1, Math.round(1 + Math.random() * 19)));
+        warmups.push(clamp(floor + Math.random() * (ceiling - floor)));
       }
       // Shuffle
       for (let i = warmups.length - 1; i > 0; i--) {

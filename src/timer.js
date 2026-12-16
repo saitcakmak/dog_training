@@ -9,18 +9,16 @@ const Timer = (() => {
   let _wakeLock = null;
   let _state = 'idle';   // 'idle' | 'running' | 'paused' | 'done'
   let _onTick = null;
-  let _onComplete = null;
   let _startWallTime = null;
   let _pauseElapsed = 0;
 
   let _alertPlayed = false;
 
-  function start(durationSec, { onTick, onComplete } = {}) {
+  function start(durationSec, { onTick } = {}) {
     stop();
     _total = durationSec;
     _remaining = durationSec;
     _onTick = onTick;
-    _onComplete = onComplete;
     _state = 'running';
     _pauseElapsed = 0;
     _startWallTime = Date.now();

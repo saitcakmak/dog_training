@@ -42,12 +42,28 @@ function doPost(e) {
   return _jsonResponse({ error: 'Unknown action' });
 }
 
+const HEADERS = [
+  'date', 'session_id', 'goal_planned_duration_sec', 'goal_actual_duration_sec',
+  'rating', 'session_notes', 'warmup_mode', 'warmup_count'
+];
+
+function _headersMatch(sheet) {
+  const current = sheet.getRange(1, 1, 1, HEADERS.length).getValues()[0];
+  return HEADERS.every((h, i) => current[i] === h);
+}
+
 function getSessions() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Sessions');
-  if (!sheet) return { sessions: [] };
+  // A missing tab is a setup error, not "no sessions" — returning an empty
+  // list here would make the app treat local history as deleted.
+  if (!sheet) return { error: 'No sheet tab named "Sessions" found. Create one (see setup instructions).' };
 
   const data = sheet.getDataRange().getValues();
-  if (data.length <= 1) return { sessions: [] };
+  const hasDataRows = data.length > 1 && data.slice(1).some(row => row.some(cell => cell !== ''));
+  if (!hasDataRows) return { sessions: [] };
+  if (!_headersMatch(sheet)) {
+    return { error: 'The "Sessions" tab headers do not match the expected layout: ' + HEADERS.join(' | ') };
+  }
 
   const headers = data[0];
   const rows = data.slice(1);
@@ -97,32 +113,46 @@ function getSessions() {
 }
 
 function syncData(sessions, deletions) {
+  // Serialize concurrent pushes (e.g. two devices syncing at once) so row
+  // indices and appends can't interleave.
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    return _syncDataLocked(sessions, deletions);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function _syncDataLocked(sessions, deletions) {
+  if (!Array.isArray(sessions) || !Array.isArray(deletions)) {
+    return { success: false, error: 'Malformed sync payload.' };
+  }
+  for (const session of sessions) {
+    if (!session || !session.sessionId || !session.date) {
+      return { success: false, error: 'Malformed session in sync payload (missing sessionId/date).' };
+    }
+  }
+
   let sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Sessions');
-  const headers = [
-    'date', 'session_id', 'goal_planned_duration_sec', 'goal_actual_duration_sec',
-    'rating', 'session_notes', 'warmup_mode', 'warmup_count'
-  ];
+  const headers = HEADERS;
 
   if (!sheet) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     sheet = ss.insertSheet('Sessions');
     sheet.appendRow(headers);
-  }
-
-  // Ensure headers exist and match the simplified format
-  const range = sheet.getRange(1, 1, 1, headers.length);
-  const currentHeaders = range.getValues()[0];
-  let headersMatch = true;
-  for (let i = 0; i < headers.length; i++) {
-    if (currentHeaders[i] !== headers[i]) {
-      headersMatch = false;
-      break;
+  } else if (!_headersMatch(sheet)) {
+    if (sheet.getLastRow() <= 1) {
+      // Empty tab (or header row only): safe to write the headers.
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    } else {
+      // Never clear a tab that contains data — surface the problem instead.
+      return {
+        success: false,
+        error: 'The "Sessions" tab headers do not match the expected layout (' +
+          headers.join(' | ') + '). Fix row 1 or start from a fresh spreadsheet; no data was changed.'
+      };
     }
-  }
-  if (!headersMatch) {
-    // Auto-migrate by rewriting headers
-    sheet.clear();
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
   }
 
   // 1. Process deletions

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sa-trainer-v2';
+const CACHE_NAME = 'sa-trainer-v3';
 const ASSETS = [
   '/',
   '/index.html',
@@ -12,6 +12,8 @@ const ASSETS = [
   '/src/history.js',
   '/src/screens.js',
   '/src/app.js',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
 ];
 
 // Install — cache app shell

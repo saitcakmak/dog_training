@@ -154,7 +154,10 @@ const Session = (() => {
    * Export session data for storage.
    */
   function exportSession() {
-    const today = new Date().toISOString().split('T')[0];
+    // Local calendar date (not UTC, which rolls over in the US evening)
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     return {
       date: today,
       sessionId: _sessionId,

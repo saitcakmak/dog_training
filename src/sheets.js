@@ -7,6 +7,21 @@ const Sheets = (() => {
   const SYNC_QUEUE_KEY = 'sa_trainer_sync_queue';
   const DELETED_REGISTRY_KEY = 'sa_trainer_deleted_sessions';
 
+  // Serialize push/pull so they can't interleave and clobber each other's
+  // queue bookkeeping. Each operation runs after the previous settles.
+  let _syncChain = Promise.resolve();
+  function _serialize(fn) {
+    const run = _syncChain.then(fn, fn);
+    _syncChain = run.then(() => {}, () => {});
+    return run;
+  }
+
+  function _localToday() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
   // --- Local Storage ---
 
   function getAllSessions() {
@@ -57,6 +72,10 @@ const Sheets = (() => {
 
   function saveSessionLocal(sessionData) {
     const sessions = getAllSessions();
+    // Replace rather than duplicate if this session is saved twice
+    // (e.g. a double-tap on Save).
+    const existingIdx = sessions.findIndex(s => s.sessionId === sessionData.sessionId);
+    if (existingIdx !== -1) sessions.splice(existingIdx, 1);
     sessions.push(sessionData);
     // Sort by date descending, then by sessionId descending (newest first on same date)
     sessions.sort((a, b) => {
@@ -104,14 +123,22 @@ const Sheets = (() => {
   }
 
   function addHistoricalSession(date, goalDurationSec, rating, notes) {
-    // Validate date format (YYYY-MM-DD) and reasonableness
-    const d = new Date(date + 'T12:00:00');
-    if (isNaN(d.getTime()) || d.getFullYear() < 1900 || d.getFullYear() > 2100) {
+    // Validate date: a real YYYY-MM-DD calendar date, not in the future.
+    // The string is kept as-is (no Date round-trip) so timezones can't
+    // shift it to a neighbouring day.
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+    if (!m) {
       console.warn('Invalid date for historical session:', date);
       return null;
     }
-    // Normalize to YYYY-MM-DD
-    const normalizedDate = d.toISOString().split('T')[0];
+    const [, y, mo, da] = m.map(Number);
+    const d = new Date(y, mo - 1, da);
+    if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== da ||
+        y < 1900 || y > 2100 || date > _localToday()) {
+      console.warn('Invalid date for historical session:', date);
+      return null;
+    }
+    const normalizedDate = date;
 
     // Generate cryptographically secure UUIDv4
     let sessionId;
@@ -138,9 +165,13 @@ const Sheets = (() => {
       }],
     };
 
+    // Only let this session drive the suggestion if it's the most recent
+    // one; backfilling an old session shouldn't overwrite newer state.
+    const prevLast = getLastSession();
     saveSessionLocal(sessionData);
-    // Update settings so suggestion logic stays in sync
-    Settings.setAll({ lastGoalDurationSec: goalDurationSec, lastRating: rating });
+    if (!prevLast || normalizedDate >= prevLast.date) {
+      Settings.setAll({ lastGoalDurationSec: goalDurationSec, lastRating: rating });
+    }
     return sessionData;
   }
 
@@ -185,40 +216,24 @@ const Sheets = (() => {
     return getAllSessions().length;
   }
 
-  /**
-   * Get current training streak (consecutive days with sessions).
-   */
-  function getStreak() {
-    const sessions = getAllSessions();
-    if (sessions.length === 0) return 0;
 
-    const dates = [...new Set(sessions.map(s => s.date))].sort().reverse();
-    let streak = 1;
-    const today = new Date().toISOString().split('T')[0];
-
-    // Check if most recent session is today or yesterday
-    const lastDate = new Date(dates[0]);
-    const todayDate = new Date(today);
-    const daysDiff = Math.floor((todayDate - lastDate) / 86400000);
-    if (daysDiff > 1) return 0; // streak broken
-
-    for (let i = 1; i < dates.length; i++) {
-      const prev = new Date(dates[i - 1]);
-      const curr = new Date(dates[i]);
-      const diff = Math.floor((prev - curr) / 86400000);
-      if (diff === 1) {
-        streak++;
-      } else {
-        break;
-      }
+  /** Sessions/deletions waiting to be pushed. */
+  function getPendingCount() {
+    try {
+      const queue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
+      return queue.length + _getDeletedRegistry().length;
+    } catch (e) {
+      return 0;
     }
-
-    return streak;
   }
 
   // --- Google Sheets Sync ---
 
-  async function syncToSheets() {
+  function syncToSheets() {
+    return _serialize(_syncToSheets);
+  }
+
+  async function _syncToSheets() {
     const url = Settings.get('sheetsWebAppUrl');
     if (!url) return { success: false, error: 'No Google Sheets URL configured' };
 
@@ -244,8 +259,17 @@ const Sheets = (() => {
       if (response.ok) {
         const result = await response.json();
         if (result && result.success) {
-          localStorage.setItem(SYNC_QUEUE_KEY, '[]');
-          localStorage.setItem(DELETED_REGISTRY_KEY, '[]');
+          // Remove only what was actually sent. Anything queued while this
+          // push was in flight (e.g. a session saved mid-sync) stays queued
+          // for the next push instead of being silently dropped.
+          const sentIds = new Set(queue.map(s => s.sessionId));
+          const sentDeletions = new Set(deletions);
+          const remainingQueue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]')
+            .filter(s => !sentIds.has(s.sessionId));
+          const remainingDeletions = _getDeletedRegistry()
+            .filter(id => !sentDeletions.has(id));
+          localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(remainingQueue));
+          localStorage.setItem(DELETED_REGISTRY_KEY, JSON.stringify(remainingDeletions));
           Settings.set('lastSyncTime', new Date().toISOString());
           return {
             success: true,
@@ -262,7 +286,11 @@ const Sheets = (() => {
     }
   }
 
-  async function fetchFromSheets() {
+  function fetchFromSheets() {
+    return _serialize(_fetchFromSheets);
+  }
+
+  async function _fetchFromSheets() {
     const url = Settings.get('sheetsWebAppUrl');
     if (!url) return { success: false, error: 'No Google Sheets URL configured' };
 
@@ -286,6 +314,21 @@ const Sheets = (() => {
       const localSessions = getAllSessions();
       const syncQueue = JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY) || '[]');
       const deletedRegistry = _getDeletedRegistry();
+
+      // Safety guard: an empty sheet must not wipe local history. This
+      // happens if the URL points at the wrong/empty spreadsheet or the
+      // Sessions tab was renamed. Queued (unsynced) sessions are safe
+      // either way; previously-synced ones would be deleted by the merge.
+      if (serverSessions.length === 0) {
+        const queuedIds = new Set(syncQueue.map(s => s.sessionId));
+        const atRisk = localSessions.filter(s => !queuedIds.has(s.sessionId));
+        if (atRisk.length > 0) {
+          return {
+            success: false,
+            error: `Pull stopped: the sheet returned no sessions, but this device has ${atRisk.length} session(s) that would be deleted. Check the Web App URL in Settings, or Push first if this sheet is correct.`
+          };
+        }
+      }
 
       // Maps for quick key-based lookups
       const syncQueueMap = {};
@@ -356,6 +399,17 @@ const Sheets = (() => {
     }
   }
 
+  /**
+   * Push queued changes, then pull and merge. Used on app open, on
+   * returning to the foreground, and when connectivity returns, so
+   * offline sessions sync without manual intervention.
+   */
+  async function syncNow() {
+    const push = await syncToSheets();
+    const pull = await fetchFromSheets();
+    return { push, pull, success: pull.success };
+  }
+
   return {
     getAllSessions,
     saveSessionLocal,
@@ -365,8 +419,9 @@ const Sheets = (() => {
     getGoalDurationSeries,
     getLastSession,
     getSessionCount,
-    getStreak,
     syncToSheets,
     fetchFromSheets,
+    syncNow,
+    getPendingCount,
   };
 })();

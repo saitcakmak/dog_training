@@ -3,6 +3,12 @@ const Screens = (() => {
   const $ = id => document.getElementById(id);
   const fmtDur = History.formatDuration;
 
+  // Escape user/synced text before interpolating into innerHTML. Notes and
+  // ratings can arrive via the shared Google Sheet, so they are not trusted.
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
   function renderDashboard() {
     const suggested = Settings.getSuggestedGoalDuration();
     const count = Sheets.getSessionCount();
@@ -15,11 +21,11 @@ const Screens = (() => {
       <div class="suggestion-card">
         <div class="suggestion-label">Next Goal Duration</div>
         <div class="suggestion-value">${fmtDur(suggested)}</div>
-        <div class="suggestion-sub">${lastRating ? `Based on last rating: ${History.ratingLabel(lastRating)}` : 'Start your first session!'}</div>
+        <div class="suggestion-sub">${lastRating ? `Based on last rating: ${esc(History.ratingLabel(lastRating))}` : (count > 0 ? 'Based on your last session' : 'Start your first session!')}</div>
       </div>
       <div class="stats-row" style="grid-template-columns:1fr 1fr">
         <div class="stat-card"><div class="stat-value">${count}</div><div class="stat-label">Sessions</div></div>
-        <div class="stat-card"><div class="stat-value">${lastDate}</div><div class="stat-label">Last Session</div></div>
+        <div class="stat-card"><div class="stat-value">${esc(lastDate)}</div><div class="stat-label">Last Session</div></div>
       </div>
       <button class="btn btn-primary" id="btn-start-training" style="margin-bottom:14px">Start Training</button>
       <button class="btn btn-secondary" id="btn-quick-add">+ Add Past Session</button>`;
@@ -57,6 +63,11 @@ const Screens = (() => {
           <span class="stepper-value" id="goal-dur" style="font-size:24px;min-width:80px">${fmtDur(goalDur)}</span>
           <button class="stepper-btn" id="goal-plus">+</button>
         </div>
+        <div style="display:flex; gap:10px; margin-top:14px; align-items:flex-end">
+          <div style="flex:1"><input class="input" type="number" id="goal-min" value="${Math.floor(goalDur / 60)}" min="0" inputmode="numeric"><div style="font-size:12px;color:var(--text-muted);margin-top:4px;text-align:center">Minutes</div></div>
+          <div style="flex:1"><input class="input" type="number" id="goal-sec" value="${goalDur % 60}" min="0" max="59" inputmode="numeric"><div style="font-size:12px;color:var(--text-muted);margin-top:4px;text-align:center">Seconds</div></div>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:8px;text-align:center">Suggested goal shown above — type minutes:seconds to override it</div>
       </div>
       <div class="section-title" style="margin-top:20px">Plan Preview</div>
       <ul class="step-list" id="setup-step-list"></ul>
@@ -86,7 +97,12 @@ const Screens = (() => {
           <button class="step-edit-btn" data-idx="${i}">Edit</button>
         </li>`).join('');
       list.querySelectorAll('.step-edit-btn').forEach(btn => {
-        btn.onclick = () => _showEditStepModal(parseInt(btn.dataset.idx), () => refreshPlanList());
+        btn.onclick = () => _showEditStepModal(parseInt(btn.dataset.idx), () => {
+          // If the goal step was edited, sync the stepper/override inputs
+          currentGoal = Session.getGoalDuration();
+          syncGoalInputs();
+          refreshPlanList();
+        });
       });
     }
     buildAndRefreshPlanList();
@@ -104,12 +120,36 @@ const Screens = (() => {
     });
 
     const goalStep = 5;
-    $('goal-minus').onclick = () => { currentGoal = Math.max(5, currentGoal - (currentGoal > 60 ? 15 : goalStep)); $('goal-dur').textContent = fmtDur(currentGoal); buildAndRefreshPlanList(); };
-    $('goal-plus').onclick = () => { currentGoal += (currentGoal >= 60 ? 15 : goalStep); $('goal-dur').textContent = fmtDur(currentGoal); buildAndRefreshPlanList(); };
+    function syncGoalInputs() {
+      $('goal-dur').textContent = fmtDur(currentGoal);
+      $('goal-min').value = Math.floor(currentGoal / 60);
+      $('goal-sec').value = currentGoal % 60;
+    }
+    function setGoal(sec) {
+      currentGoal = Math.max(5, Math.round(sec) || 5);
+      syncGoalInputs();
+      buildAndRefreshPlanList();
+    }
+    // Read the override inputs (returns true if they changed the goal).
+    // Called on input change and again on Begin, so typing a value and
+    // tapping Begin without leaving the field still applies it.
+    function applyGoalOverride() {
+      const min = parseInt($('goal-min').value) || 0;
+      const sec = parseInt($('goal-sec').value) || 0;
+      const total = Math.max(5, min * 60 + sec);
+      if (total !== currentGoal) { setGoal(total); return true; }
+      syncGoalInputs(); // normalize e.g. 90 seconds -> 1m 30s
+      return false;
+    }
+    $('goal-minus').onclick = () => setGoal(currentGoal - (currentGoal > 60 ? 15 : goalStep));
+    $('goal-plus').onclick = () => setGoal(currentGoal + (currentGoal >= 60 ? 15 : goalStep));
+    $('goal-min').onchange = applyGoalOverride;
+    $('goal-sec').onchange = applyGoalOverride;
     $('btn-regen').onclick = buildAndRefreshPlanList;
     $('btn-back-dash').onclick = () => App.showScreen('dashboard');
 
     $('btn-begin-session').onclick = () => {
+      applyGoalOverride();
       Settings.setAll({ warmupCount: currentCount, warmupMode: currentMode });
       Session.startSession();
       renderTimer();
@@ -179,16 +219,9 @@ const Screens = (() => {
       }
     };
 
-    const onComplete = () => {
-      Session.recordStepActual(step.durationSec);
-      $('btn-timer-pause').classList.add('hidden');
-      $('btn-timer-finish').classList.add('hidden');
-      $('timer-next-area').classList.remove('hidden');
-      _renderStepOverview();
-    };
 
     $('btn-timer-start').onclick = () => {
-      Timer.start(step.durationSec, { onTick, onComplete });
+      Timer.start(step.durationSec, { onTick });
       $('btn-timer-start').classList.add('hidden');
       $('btn-timer-pause').classList.remove('hidden');
       $('btn-timer-finish').classList.remove('hidden');
@@ -268,7 +301,7 @@ const Screens = (() => {
       <div class="card"><div class="section-title">Steps Summary</div>
         ${plan.map((s,i) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
           <span>${s.type==='goal'?'🎯 Goal':`Warm-up ${i+1}`}</span>
-          <span style="font-family:var(--font-mono)">${fmtDur(s.actualDurationSec||s.durationSec)} / ${fmtDur(s.durationSec)}</span>
+          <span style="font-family:var(--font-mono)">${fmtDur(s.actualDurationSec ?? s.durationSec)} / ${fmtDur(s.durationSec)}</span>
         </div>`).join('')}
       </div>
       <div class="card">
@@ -293,7 +326,9 @@ const Screens = (() => {
       };
     });
 
-    $('btn-save-session').onclick = () => {
+    $('btn-save-session').onclick = (e) => {
+      if (e.currentTarget.disabled) return;
+      e.currentTarget.disabled = true;
       Session.setSessionNotes($('complete-notes').value);
       const rating = Session.getRating();
       const data = Session.exportSession();
@@ -324,16 +359,19 @@ const Screens = (() => {
 
   function renderProgress() {
     const data = Sheets.getGoalDurationSeries();
+    const sessionCount = Sheets.getSessionCount();
+    const chartAvailable = typeof Chart !== 'undefined';
     $('screen-progress').innerHTML = `
       <h1 class="page-title">Progress</h1>
       ${data.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">📈</div><div class="empty-state-text">Complete your first session to see progress!</div></div>' :
-      `<div class="chart-container"><canvas id="progress-chart"></canvas></div>
+      `${chartAvailable ? '<div class="chart-container"><canvas id="progress-chart"></canvas></div>'
+        : '<div class="empty-state"><div class="empty-state-text">Chart unavailable offline — reconnect and reopen Progress.</div></div>'}
        <div class="stats-row">
-         <div class="stat-card"><div class="stat-value">${data.length}</div><div class="stat-label">Sessions</div></div>
+         <div class="stat-card"><div class="stat-value">${sessionCount}</div><div class="stat-label">Sessions</div></div>
          <div class="stat-card"><div class="stat-value">${fmtDur(data[data.length-1].duration)}</div><div class="stat-label">Latest</div></div>
          <div class="stat-card"><div class="stat-value">${fmtDur(Math.max(...data.map(d=>d.duration)))}</div><div class="stat-label">Best</div></div>
        </div>`}`;
-    if (data.length > 0) setTimeout(() => ChartView.render('progress-chart'), 50);
+    if (data.length > 0 && chartAvailable) setTimeout(() => ChartView.render('progress-chart'), 50);
   }
 
   function renderHistory() {
@@ -346,11 +384,11 @@ const Screens = (() => {
         sessions.map(s => {
           const goalDur = History.getGoalDuration(s);
           const rc = History.ratingClass(s.rating);
-          return `<div class="history-item" data-id="${s.sessionId}">
-            <div class="history-rating ${rc}">${History.ratingShort(s.rating)}</div>
+          return `<div class="history-item" data-id="${esc(s.sessionId)}">
+            <div class="history-rating ${rc}">${esc(History.ratingShort(s.rating))}</div>
             <div class="history-info">
-              <div class="history-date">${History.formatDate(s.date)}</div>
-              <div class="history-detail">Goal: ${fmtDur(goalDur)}${s.sessionNotes ? ' • '+s.sessionNotes.slice(0,40) : ''}</div>
+              <div class="history-date">${esc(History.formatDate(s.date))}</div>
+              <div class="history-detail">Goal: ${fmtDur(goalDur)}${s.sessionNotes ? ' • '+esc(s.sessionNotes.slice(0,40)) : ''}</div>
             </div>
             <div class="history-chevron">›</div>
           </div>`;
@@ -370,11 +408,12 @@ const Screens = (() => {
       <div class="card">
         <div class="section-title">Google Sheets Sync</div>
         <div class="input-group"><label>Apps Script Web App URL</label>
-          <input class="input" id="settings-sheets-url" value="${s.sheetsWebAppUrl||''}" placeholder="https://script.google.com/...">
+          <input class="input" id="settings-sheets-url" value="${esc(s.sheetsWebAppUrl||'')}" placeholder="https://script.google.com/...">
         </div>
         <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px">
           Ensure script is deployed as <b>"Execute as: Me"</b> and <b>"Who has access: Anyone"</b>.
-          <br>Last sync: ${syncTime}
+          <br>Last sync: <span id="last-sync-time">${syncTime}</span>
+          <br><span id="pending-sync">${Sheets.getPendingCount() > 0 ? `${Sheets.getPendingCount()} change(s) waiting to push` : 'All changes pushed'}</span>
         </div>
         <div style="display:flex;gap:8px">
           <button class="btn btn-secondary btn-sm" id="btn-sync-push">Push to Sheet</button>
@@ -398,16 +437,33 @@ const Screens = (() => {
         </div>
       </div>`;
 
-    $('settings-sheets-url').onchange = (e) => Settings.set('sheetsWebAppUrl', e.target.value.trim());
+    const urlInput = $('settings-sheets-url');
+    // Save as they type/paste so tapping Push immediately still uses it
+    urlInput.oninput = (e) => Settings.set('sheetsWebAppUrl', e.target.value.trim());
+    urlInput.onchange = (e) => {
+      const v = e.target.value.trim();
+      Settings.set('sheetsWebAppUrl', v);
+      if (v && !(v.startsWith('https://script.google.com/') && v.endsWith('/exec'))) {
+        $('sync-status').textContent = 'Warning: that does not look like an Apps Script Web App URL (expected https://script.google.com/.../exec).';
+      }
+    };
+    function refreshSyncMeta() {
+      const t = Settings.get('lastSyncTime');
+      $('last-sync-time').textContent = t ? new Date(t).toLocaleString() : 'Never';
+      const pending = Sheets.getPendingCount();
+      $('pending-sync').textContent = pending > 0 ? `${pending} change(s) waiting to push` : 'All changes pushed';
+    }
     $('btn-sync-push').onclick = async () => {
       $('sync-status').textContent = 'Syncing...';
       const r = await Sheets.syncToSheets();
       $('sync-status').textContent = r.success ? r.message : r.error;
+      refreshSyncMeta();
     };
     $('btn-sync-pull').onclick = async () => {
       $('sync-status').textContent = 'Fetching...';
       const r = await Sheets.fetchFromSheets();
       $('sync-status').textContent = r.success ? r.message : r.error;
+      refreshSyncMeta();
     };
     $('btn-toggle-vib').onclick = (e) => { Settings.set('vibrationEnabled', !Settings.get('vibrationEnabled')); e.target.textContent = Settings.get('vibrationEnabled')?'On':'Off'; };
     $('btn-toggle-wake').onclick = (e) => { Settings.set('wakeLockEnabled', !Settings.get('wakeLockEnabled')); e.target.textContent = Settings.get('wakeLockEnabled')?'On':'Off'; };
@@ -415,7 +471,9 @@ const Screens = (() => {
 
   // --- Modals ---
   function _showAddHistoricalModal() {
-    const today = new Date().toISOString().split('T')[0];
+    const _now = new Date();
+    const _pad = n => String(n).padStart(2, '0');
+    const today = `${_now.getFullYear()}-${_pad(_now.getMonth() + 1)}-${_pad(_now.getDate())}`;
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.innerHTML = `<div class="modal">
@@ -435,6 +493,7 @@ const Screens = (() => {
         </div>
       </div>
       <div class="input-group"><label>Notes</label><textarea class="input" id="hist-notes" rows="2" placeholder="Optional"></textarea></div>
+      <div id="hist-error" style="color:var(--red);font-size:13px;margin-bottom:8px"></div>
       <button class="btn btn-primary" id="btn-hist-save">Save</button>
       <button class="btn btn-secondary" id="btn-hist-cancel" style="margin-top:8px">Cancel</button>
     </div>`;
@@ -451,17 +510,25 @@ const Screens = (() => {
     overlay.querySelector('[data-rating="good"]').classList.add('active');
 
     overlay.querySelector('#btn-hist-cancel').onclick = () => overlay.remove();
-    overlay.querySelector('#btn-hist-save').onclick = () => {
+    overlay.querySelector('#btn-hist-save').onclick = (e) => {
+      if (e.currentTarget.disabled) return;
+      const dateVal = overlay.querySelector('#hist-date').value;
       const min = parseInt(overlay.querySelector('#hist-dur-min').value) || 0;
       const sec = parseInt(overlay.querySelector('#hist-dur-sec').value) || 0;
-      const totalSec = Math.max(5, (min * 60) + sec);
-      
-      Sheets.addHistoricalSession(
-        overlay.querySelector('#hist-date').value,
+      const totalSec = (min * 60) + sec;
+      const errEl = overlay.querySelector('#hist-error');
+      if (!dateVal) { errEl.textContent = 'Please pick a date.'; return; }
+      if (dateVal > today) { errEl.textContent = 'Date cannot be in the future.'; return; }
+      if (totalSec < 5) { errEl.textContent = 'Goal duration must be at least 5 seconds.'; return; }
+      const saved = Sheets.addHistoricalSession(
+        dateVal,
         totalSec,
         rating,
         overlay.querySelector('#hist-notes').value
       );
+      if (!saved) { errEl.textContent = 'That date is not valid.'; return; }
+      e.currentTarget.disabled = true;
+      Sheets.syncToSheets(); // fire and forget; queue retries if offline
       overlay.remove();
       Screens.refresh();
     };
@@ -476,14 +543,29 @@ const Screens = (() => {
     overlay.className = 'modal-overlay';
     overlay.innerHTML = `<div class="modal">
       <div class="modal-title">Edit ${step.type === 'goal' ? 'Goal' : 'Warm-up'} Duration</div>
-      <div class="input-group"><label>Duration (seconds)</label><input class="input" type="number" id="edit-dur" value="${step.durationSec}" min="5"></div>
+      <div class="input-group"><label>Duration</label>
+        <div style="display:flex; gap:10px;">
+          <div style="flex:1;"><input class="input" type="number" id="edit-dur-min" value="${Math.floor(step.durationSec / 60)}" min="0" inputmode="numeric"><div style="font-size:12px;color:var(--text-muted);margin-top:4px;text-align:center;">Minutes</div></div>
+          <div style="flex:1;"><input class="input" type="number" id="edit-dur-sec" value="${step.durationSec % 60}" min="0" max="59" inputmode="numeric"><div style="font-size:12px;color:var(--text-muted);margin-top:4px;text-align:center;">Seconds</div></div>
+        </div>
+      </div>
+      <div id="edit-error" style="color:var(--red);font-size:13px;margin-bottom:8px"></div>
       <button class="btn btn-primary" id="btn-edit-save">Save</button>
       <button class="btn btn-secondary" id="btn-edit-cancel" style="margin-top:8px">Cancel</button>
     </div>`;
     document.body.appendChild(overlay);
     overlay.querySelector('#btn-edit-cancel').onclick = () => overlay.remove();
     overlay.querySelector('#btn-edit-save').onclick = () => {
-      Session.updateStepDuration(stepIdx, parseInt(overlay.querySelector('#edit-dur').value) || 5);
+      const min = parseInt(overlay.querySelector('#edit-dur-min').value) || 0;
+      const sec = parseInt(overlay.querySelector('#edit-dur-sec').value) || 0;
+      const total = min * 60 + sec;
+      const minAllowed = step.type === 'goal' ? 5 : 1;
+      if (total < minAllowed) {
+        overlay.querySelector('#edit-error').textContent =
+          `Duration must be at least ${minAllowed} second${minAllowed === 1 ? '' : 's'}.`;
+        return;
+      }
+      Session.updateStepDuration(stepIdx, total);
       overlay.remove();
       if (onSave) onSave();
     };
@@ -498,10 +580,10 @@ const Screens = (() => {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.innerHTML = `<div class="modal">
-      <div class="modal-title">${History.formatDate(s.date)}</div>
+      <div class="modal-title">${esc(History.formatDate(s.date))}</div>
       <div class="card" style="margin-bottom:14px">
         <div style="display:flex;justify-content:space-between;margin-bottom:8px">
-          <span>Rating</span><span class="text-accent">${History.ratingLabel(s.rating)}</span>
+          <span>Rating</span><span class="text-accent">${esc(History.ratingLabel(s.rating))}</span>
         </div>
         <div style="display:flex;justify-content:space-between">
           <span>Goal Duration</span><span style="font-family:var(--font-mono)">${fmtDur(goalDur)}</span>
@@ -510,10 +592,10 @@ const Screens = (() => {
       ${s.steps ? `<div class="section-title">Steps</div>${s.steps.map((st,i)=>`
         <div class="step-item"><div class="step-dot" style="background:var(--green)"></div><div class="step-info">
           <div class="step-type">${st.stepType==='goal'?'🎯 Goal':`Warm-up ${i+1}`}</div>
-          <div class="step-duration">${fmtDur(st.actualDurationSec||st.plannedDurationSec)}</div>
-          ${st.notes?`<div style="font-size:12px;color:var(--text-muted);margin-top:2px">${st.notes}</div>`:''}
+          <div class="step-duration">${fmtDur(st.actualDurationSec ?? st.plannedDurationSec)}</div>
+          ${st.notes?`<div style="font-size:12px;color:var(--text-muted);margin-top:2px">${esc(st.notes)}</div>`:''}
         </div></div>`).join('')}` : ''}
-      ${s.sessionNotes ? `<div class="card" style="margin-top:14px"><div class="section-title">Notes</div><p style="font-size:14px;line-height:1.5">${s.sessionNotes}</p></div>` : ''}
+      ${s.sessionNotes ? `<div class="card" style="margin-top:14px"><div class="section-title">Notes</div><p style="font-size:14px;line-height:1.5">${esc(s.sessionNotes)}</p></div>` : ''}
       <button class="btn btn-danger btn-sm" id="btn-delete-session" style="margin-top:14px">Delete Session</button>
       <button class="btn btn-secondary" id="btn-detail-close" style="margin-top:8px">Close</button>
     </div>`;

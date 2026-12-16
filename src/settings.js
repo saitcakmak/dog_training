@@ -67,7 +67,7 @@ const Settings = (() => {
         const goalStep = lastSession.steps?.find(st => st.stepType === 'goal');
         if (goalStep) {
           const actualDur = goalStep.actualDurationSec;
-          if (actualDur !== undefined && actualDur !== null) {
+          if (actualDur !== undefined && actualDur !== null && actualDur > 0) {
             last = actualDur;
           } else if (goalStep.plannedDurationSec !== undefined && goalStep.plannedDurationSec !== null) {
             last = goalStep.plannedDurationSec;

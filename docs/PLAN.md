@@ -1,52 +1,38 @@
-# SA Trainer — Implementation Plan
+# SA Trainer — Design Notes
+
+> Historical design doc, kept for context. The [README](../README.md) is the
+> current source of truth for setup and behavior.
 
 ## Overview
-A personal-use iPhone PWA for dog separation anxiety training, inspired by Julie Naismith's Be Right Back methodology. Uses Google Sheets as a backend via Apps Script.
+A personal-use phone PWA for dog separation anxiety training, inspired by
+Julie Naismith's Be Right Back methodology. Uses Google Sheets as an optional
+backend via Apps Script; fully usable offline with localStorage only.
 
 ## Architecture
 - **Frontend**: Vanilla HTML/CSS/JS (no build tools)
-- **Backend**: Google Sheets + Apps Script proxy
+- **Backend**: Google Sheets + Apps Script proxy (optional, per-user)
 - **Charting**: Chart.js (CDN)
-- **Hosting**: GitHub Pages or any static host
-- **Offline**: Service worker + localStorage
-
-## File Structure
-```
-dog_training/
-├── index.html          # App shell, PWA meta tags
-├── index.css           # Design system (dark mode, iOS-safe)
-├── manifest.json       # PWA manifest
-├── sw.js               # Service worker
-├── icons/              # PWA icons
-├── src/
-│   ├── app.js          # Router & init
-│   ├── settings.js     # localStorage settings persistence
-│   ├── timer.js        # Countdown engine + Wake Lock + audio
-│   ├── session.js      # Session state machine + warm-up generation
-│   ├── sheets.js       # Google Sheets sync layer
-│   ├── chart-view.js   # Chart.js progress chart
-│   ├── history.js      # History formatting utilities
-│   └── screens.js      # All screen renderers & modals
-├── apps-script/
-│   └── Code.gs         # Google Apps Script backend
-└── docs/
-    ├── PLAN.md          # This file
-    └── STATUS.md        # Implementation status tracker
-```
+- **Hosting**: Vercel (any static host at a domain root)
+- **Offline**: Service worker + localStorage, sync queue for Sheets
 
 ## Screens
 1. **Dashboard** — Suggested goal duration, stats, start button
-2. **Session Setup** — Warm-up count/mode, goal duration, plan preview
-3. **Training Timer** — Countdown ring, step progress, notes input
-4. **Session Complete** — Summary, 1-5 rating, notes, save
-5. **Progress Chart** — Goal duration over time (Chart.js line chart)
-6. **History** — Past sessions list, add historical data
-7. **Settings** — Sheets URL, audio/vibration/wake lock toggles
+2. **Session Setup** — Warm-up count/mode, goal duration (stepper or
+   minutes:seconds override), plan preview
+3. **Training Timer** — Countdown ring, overtime count-up, step overview
+4. **Session Complete** — Summary, 3-point rating, notes, save
+5. **Progress Chart** — Longest goal duration per day (Chart.js line chart)
+6. **History** — Past sessions, add historical data, delete
+7. **Settings** — Sheets URL + sync, vibration/wake lock toggles, guide link
 
-## Key Features
-- Auto-generated warm-ups (increasing or randomized mode)
-- Goal duration auto-suggestion based on last rating (5→+10%, 4→+5%, 3→same, 2→-10%, 1→-25%)
-- Settings remembered across sessions
-- Manual step advancement (no auto rest timer)
-- Offline-first with sync queue for Google Sheets
-- 1-5 rating scale + free-text notes per step and session
+## Key decisions
+- Warm-ups are short fixed durations (increasing ~1–30s or randomized 1–20s),
+  independent of goal duration
+- Goal suggestion from last session's actual goal time and rating
+  (Amazing +10%, Good +5%, Too Hard −10%)
+- Manual step advancement; timer counts into overtime instead of
+  auto-finishing, actual time (incl. overtime) is recorded
+- No audio alert and no per-step notes (both removed deliberately);
+  vibration alert where the platform supports it
+- Sheet stores one row per session (goal step only); warm-up detail stays
+  on the device that ran the session

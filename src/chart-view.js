@@ -7,7 +7,7 @@ const ChartView = (() => {
 
   function render(canvasId) {
     const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
+    if (!canvas || typeof Chart === 'undefined') return; // CDN unreachable (offline)
     const data = Sheets.getGoalDurationSeries();
     if (_chart) { _chart.destroy(); _chart = null; }
     if (data.length === 0) { canvas.style.display = 'none'; return; }
@@ -85,7 +85,5 @@ const ChartView = (() => {
     return `${sec}s`;
   }
 
-  function destroy() { if (_chart) { _chart.destroy(); _chart = null; } }
-
-  return { render, destroy };
+  return { render };
 })();

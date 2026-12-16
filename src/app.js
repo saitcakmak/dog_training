@@ -27,19 +27,19 @@ const App = (() => {
     // Show dashboard
     showScreen('dashboard');
 
-    // Auto-pull from sheets on load
-    Sheets.fetchFromSheets().then((res) => {
-      if (res && res.success) Screens.refresh();
-    });
+    // Sync on load: push queued offline changes first, then pull/merge
+    const autoSync = () => {
+      Sheets.syncNow().then((res) => {
+        if (res && res.success) Screens.refresh();
+      });
+    };
+    autoSync();
 
-    // Auto-pull when app is brought back to foreground
+    // Sync when app is brought back to foreground or connectivity returns
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        Sheets.fetchFromSheets().then((res) => {
-          if (res && res.success) Screens.refresh();
-        });
-      }
+      if (document.visibilityState === 'visible') autoSync();
     });
+    window.addEventListener('online', autoSync);
   }
 
   function showScreen(name, hideNav = false) {

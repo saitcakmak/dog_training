@@ -96,8 +96,7 @@ credential.)
 ### Step 4: Connect the app
 1. Open the Separation Anxiety Trainer app → **Settings** (bottom-right).
 2. Paste the Web App URL into **Apps Script Web App URL**.
-3. **Tap somewhere else on the screen** so the field loses focus — that's when
-   the app saves the URL.
+3. The URL saves as you paste/type it. Double-check it ends in **/exec**.
 4. Tap **Pull from Sheet**. You should see "Loaded & merged 0 session(s)".
    That confirms the connection works.
 5. Do a real session (Part 3) and save it, then check your spreadsheet: a row
@@ -141,11 +140,13 @@ one you already did (see Part 4).
   - *Increasing* — warm-ups grow gradually, roughly 1s up to ~30s.
   - *Randomized* — warm-ups are random, 1–20s, in random order.
   Warm-ups are always short (max ~30s) regardless of the goal duration.
-- **Goal Duration:** the main absence. Use − / + (steps of 5s under a minute,
-  15s at a minute or more; minimum 5s). It starts at the suggested duration —
-  adjust freely, the suggestion is only a starting point.
+- **Goal Duration:** the main absence. It starts at the suggested duration.
+  Adjust with − / + (steps of 5s under a minute, 15s at a minute or more),
+  or **type minutes:seconds to override it directly** — handy once goals get
+  long. Minimum 5s.
 - **Plan Preview:** the full step list. Tap **Edit** on any step to set its
-  exact duration in seconds, or **🔄 Regenerate Warm-ups** for a new set.
+  exact duration (minutes:seconds), or **🔄 Regenerate Warm-ups** for a new
+  set. Editing the goal step there also updates the Goal Duration above.
 - Tap **Begin Session** when ready. (Your warm-up count/mode are remembered
   for next time.)
 
@@ -193,8 +194,7 @@ alert, so keep an eye on the screen near the target time).
   confirm; deletions sync to the sheet automatically).
 - **+ Add Past Session** (Home or History): log a session done without the
   app — date, goal duration (minutes + seconds), rating, notes.
-  ⚠️ One quirk: past sessions added this way are **not** pushed automatically.
-  Afterwards, go to **Settings → Push to Sheet** to sync them.
+  Past sessions sync to your sheet automatically, like regular sessions.
 
 ---
 
@@ -205,7 +205,7 @@ alert, so keep an eye on the screen near the target time).
   **Pull from Sheet** instead.
 - **Pull/Push fails ("Fetch failed" / "Sync failed")** — check, in order:
   1. The URL in Settings ends in **/exec** and has no spaces or line breaks.
-     Re-paste it and tap outside the field to save.
+     Re-paste it — it saves as you type.
   2. The deployment is **Execute as: Me** and **Who has access: Anyone**
      (Apps Script editor → Deploy → Manage deployments).
   3. You completed the authorization step (Step 3.5). If unsure, deploy again
@@ -215,11 +215,14 @@ alert, so keep an eye on the screen near the target time).
   → ✏️ Edit → Version: New version → Deploy**. The URL stays the same.
 - **Sessions don't appear on my other device** — make sure both devices have
   the *same* Web App URL in Settings, then tap **Pull from Sheet** on the
-  device that's behind (and **Push to Sheet** on the one that has the session,
-  if it was added as a past session).
-- **A session has the wrong date** — sessions are dated by UTC, so a late-
-  evening session (US time) can land on the next day's date. It doesn't affect
-  the suggestion math; just be aware when reading History.
+  device that's behind. Sessions recorded offline push automatically when
+  the app is reopened or connectivity returns; Settings shows how many
+  changes are still waiting to push.
+- **"Pull stopped: the sheet returned no sessions…"** — a safety guard: the
+  sheet at that URL is empty (wrong spreadsheet, renamed `Sessions` tab, or
+  a fresh setup), and pulling would have deleted this device's history.
+  Check the URL; if the sheet really is the right one and you want this
+  device's sessions in it, tap **Push to Sheet** first.
 - **The app looks stale / won't update** — close it fully and reopen; if that
   fails, remove it from the home screen and re-add it. Your synced history is
   safe in the sheet and will pull back down. (Unsynced local sessions would be
@@ -272,6 +275,15 @@ src/
 apps-script/
   Code.gs           Google Apps Script backend (paste into your sheet)
 docs/               Design plan and implementation notes
+```
+
+## Tests
+
+Core logic (warm-ups, suggestion math, sync queue/merge) has a dependency-free
+Node test suite:
+
+```bash
+node tests/run-tests.js
 ```
 
 ## How sync works (for the curious)

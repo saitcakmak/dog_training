@@ -61,7 +61,7 @@ const History = (() => {
 
   function getGoalDuration(session) {
     const goal = session.steps?.find(s => s.stepType === 'goal');
-    return goal ? (goal.actualDurationSec || goal.plannedDurationSec) : null;
+    return goal ? (goal.actualDurationSec ?? goal.plannedDurationSec) : null;
   }
 
   return { formatDuration, formatDate, ratingClass, ratingLabel, ratingShort, getGoalDuration };

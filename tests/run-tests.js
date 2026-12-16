@@ -1,0 +1,172 @@
+/* Dependency-free tests for core logic. Run: node tests/run-tests.js */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const SRC = path.join(__dirname, '..', 'src');
+
+function loadApp(fetchStub) {
+  const store = {};
+  const sandbox = {
+    console,
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    crypto: globalThis.crypto,
+    navigator: {},
+    fetch: fetchStub || (async () => { throw new Error('no fetch stub'); }),
+    localStorage: {
+      getItem: k => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+      removeItem: k => { delete store[k]; },
+    },
+  };
+  sandbox.window = sandbox;
+  const ctx = vm.createContext(sandbox);
+  for (const f of ['settings.js', 'timer.js', 'session.js', 'sheets.js', 'history.js']) {
+    vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f });
+  }
+  return { ctx, store, run: code => vm.runInContext(code, ctx) };
+}
+
+const mkSession = (id, date, goal, rating) => ({
+  date, sessionId: id, rating, sessionNotes: '', warmupMode: 'increasing', warmupCount: 4,
+  steps: [{ stepNumber: 5, stepType: 'goal', plannedDurationSec: goal, actualDurationSec: goal, notes: '' }],
+});
+
+let passed = 0;
+async function test(name, fn) {
+  await fn();
+  passed++;
+  console.log('ok -', name);
+}
+
+(async () => {
+  await test('warm-ups: increasing curve and randomized bounds', () => {
+    const { run } = loadApp();
+    assert.deepStrictEqual([...run("Session.generateWarmups(30, 4, 'increasing')")], [2, 4, 8, 15]);
+    for (let i = 0; i < 100; i++) {
+      for (const w of run("Session.generateWarmups(30, 6, 'randomized')")) {
+        assert.ok(w >= 1 && w <= 20, `randomized warm-up ${w} out of 1..20`);
+      }
+    }
+    assert.deepStrictEqual([...run("Session.generateWarmups(30, 0, 'increasing')")], []);
+  });
+
+  await test('suggestion multipliers from last actual + rating', () => {
+    const { run } = loadApp();
+    const setup = (goal, rating) => run(`(() => {
+      localStorage.setItem('sa_trainer_sessions', JSON.stringify([${JSON.stringify(mkSession('a', '2026-01-01', goal, rating))}]));
+      return Settings.getSuggestedGoalDuration();
+    })()`);
+    assert.strictEqual(setup(100, 'amazing'), 110);
+    assert.strictEqual(setup(100, 'good'), 105);
+    assert.strictEqual(setup(100, 'too_hard'), 90);
+  });
+
+  await test('suggestion ignores 0s actual, falls back to planned', () => {
+    const { run } = loadApp();
+    const s = mkSession('a', '2026-01-01', 60, 'good');
+    s.steps[0].actualDurationSec = 0;
+    const got = run(`(() => {
+      localStorage.setItem('sa_trainer_sessions', JSON.stringify([${JSON.stringify(s)}]));
+      return Settings.getSuggestedGoalDuration();
+    })()`);
+    assert.strictEqual(got, 63); // 60 * 1.05, not the 5s floor
+  });
+
+  await test('exportSession uses local calendar date', () => {
+    const { run } = loadApp();
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const localToday = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const got = run(`(() => { Session.buildPlan(30, 0, 'increasing'); return Session.exportSession().date; })()`);
+    assert.strictEqual(got, localToday);
+  });
+
+  await test('saveSessionLocal dedupes by sessionId', () => {
+    const { run } = loadApp();
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession('dup', '2026-01-01', 30, 'good'))})`);
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession('dup', '2026-01-01', 45, 'amazing'))})`);
+    assert.strictEqual(run('Sheets.getSessionCount()'), 1);
+    assert.strictEqual(run('Sheets.getLastSession().steps[0].actualDurationSec'), 45);
+  });
+
+  await test('historical session validation', () => {
+    const { run } = loadApp();
+    assert.strictEqual(run("Sheets.addHistoricalSession('', 30, 'good', '')"), null);
+    assert.strictEqual(run("Sheets.addHistoricalSession('2026-02-31', 30, 'good', '')"), null);
+    assert.strictEqual(run("Sheets.addHistoricalSession('2999-01-01', 30, 'good', '')"), null);
+    assert.ok(run("Sheets.addHistoricalSession('2020-01-01', 30, 'good', '')"));
+  });
+
+  await test('backfilling an old session does not overwrite suggestion state', () => {
+    const { run } = loadApp();
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession('new', '2026-06-01', 120, 'amazing'))})`);
+    run("Settings.setAll({ lastGoalDurationSec: 120, lastRating: 'amazing' })");
+    run("Sheets.addHistoricalSession('2026-01-01', 30, 'too_hard', '')");
+    assert.strictEqual(run("Settings.get('lastGoalDurationSec')"), 120);
+    assert.strictEqual(run("Settings.get('lastRating')"), 'amazing');
+  });
+
+  await test('push removes only sent queue entries (save-during-push race)', async () => {
+    let resolveFetch;
+    const fetchStub = () => new Promise(res => {
+      resolveFetch = () => res({ ok: true, json: async () => ({ success: true, saved: 1, deleted: 0 }) });
+    });
+    const { run } = loadApp(fetchStub);
+    run("Settings.set('sheetsWebAppUrl', 'https://script.google.com/x/exec')");
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession('A', '2026-01-01', 30, 'good'))})`);
+    const push = run('Sheets.syncToSheets()');
+    await new Promise(r => setImmediate(r)); // let the fetch start
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession('B', '2026-01-01', 40, 'good'))})`);
+    resolveFetch();
+    const result = await push;
+    assert.strictEqual(result.success, true);
+    assert.strictEqual(run('Sheets.getPendingCount()'), 1, 'session B must stay queued');
+  });
+
+  await test('pull from empty sheet does not wipe local history', async () => {
+    const fetchStub = async () => ({ ok: true, json: async () => ({ sessions: [] }) });
+    const { run } = loadApp(fetchStub);
+    run("Settings.set('sheetsWebAppUrl', 'https://script.google.com/x/exec')");
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession('A', '2026-01-01', 30, 'good'))})`);
+    run("localStorage.setItem('sa_trainer_sync_queue', '[]')"); // pretend A already synced
+    const result = await run('Sheets.fetchFromSheets()');
+    assert.strictEqual(result.success, false);
+    assert.strictEqual(run('Sheets.getSessionCount()'), 1, 'local history must survive');
+  });
+
+  await test('pull merges server sessions and protects queued local ones', async () => {
+    const server = [mkSession('srv', '2026-01-02', 90, 'good')];
+    const fetchStub = async () => ({ ok: true, json: async () => ({ sessions: server }) });
+    const { run } = loadApp(fetchStub);
+    run("Settings.set('sheetsWebAppUrl', 'https://script.google.com/x/exec')");
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession('local', '2026-01-03', 45, 'amazing'))})`);
+    const result = await run('Sheets.fetchFromSheets()');
+    assert.strictEqual(result.success, true);
+    assert.strictEqual(run('Sheets.getSessionCount()'), 2);
+  });
+
+  await test('syncNow pushes before pulling', async () => {
+    const calls = [];
+    const fetchStub = async (url, opts) => {
+      calls.push(opts && opts.method === 'POST' ? 'push' : 'pull');
+      return { ok: true, json: async () => (calls[calls.length - 1] === 'push'
+        ? { success: true, saved: 1, deleted: 0 }
+        : { sessions: [mkSession('A', '2026-01-01', 30, 'good')] }) };
+    };
+    const { run } = loadApp(fetchStub);
+    run("Settings.set('sheetsWebAppUrl', 'https://script.google.com/x/exec')");
+    run(`Sheets.saveSessionLocal(${JSON.stringify(mkSession('A', '2026-01-01', 30, 'good'))})`);
+    const result = await run('Sheets.syncNow()');
+    assert.deepStrictEqual(calls, ['push', 'pull']);
+    assert.strictEqual(result.success, true);
+    assert.strictEqual(run('Sheets.getPendingCount()'), 0);
+  });
+
+  console.log(`\n${passed} tests passed`);
+})().catch(err => {
+  console.error('FAIL:', err.message);
+  process.exit(1);
+});

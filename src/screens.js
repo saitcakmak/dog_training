@@ -381,6 +381,10 @@ const Screens = (() => {
           <button class="btn btn-secondary btn-sm" id="btn-sync-pull">Pull from Sheet</button>
         </div>
         <div id="sync-status" style="margin-top:8px;font-size:13px;color:var(--text-muted)"></div>
+        <div style="margin-top:12px;font-size:13px">
+          <a href="https://github.com/saitcakmak/dog_training#readme" target="_blank" rel="noopener" style="color:var(--accent)">Full setup &amp; user guide ↗</a>
+          <span style="color:var(--text-muted)"> — Google Sheets setup, how sessions work, troubleshooting</span>
+        </div>
       </div>
       <div class="card">
         <div class="section-title">Defaults</div>

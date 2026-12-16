@@ -58,8 +58,9 @@ into the app on each device.
    `session_notes`, `warmup_mode`, `warmup_count` — one row per session.)
 
 ⚠️ Use a fresh spreadsheet for this, and don't put other data in the
-**Sessions** tab: if that tab's first row doesn't match the expected headers,
-the script clears the tab and rewrites them.
+**Sessions** tab: if that tab already has data but its first row doesn't
+match the expected headers, sync will stop with an error rather than change
+anything — the script never clears a tab that contains data.
 
 ### Step 2: Add the Apps Script
 1. In your spreadsheet, click **Extensions → Apps Script**. A code editor opens
